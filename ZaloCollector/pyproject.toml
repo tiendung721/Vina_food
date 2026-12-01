@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+pythonpath = [".", "collector_windows", "backend"]
+testpaths = ["collector_windows/tests", "backend/tests", "tests/integration"]
+markers = ["integration: requires running local Docker services"]
+addopts = "-ra"

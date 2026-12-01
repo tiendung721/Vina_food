@@ -1,0 +1,39 @@
+SET RootFolder TO $'''D:\\Work\\Project\\Vinafood\\ZaloCollector'''
+Scripting.RunPowershellScript.RunScript Script: $'''$env:PYTHONUTF8='1'
+Set-Location -LiteralPath '%RootFolder%\\collector_windows'
+$control = & '%RootFolder%\\.venv\\Scripts\\python.exe' -m agent.pad init
+if ($LASTEXITCODE -ne 0) { throw 'PAD_INIT_FAILED' }
+Write-Output $control''' ScriptOutput=> ControlJson ScriptError=> InitError
+IF InitError <> $'''''' THEN
+    EXIT Code: 1 ErrorMessage: $'''PAD_INIT_FAILED'''
+END
+Variables.ConvertJsonToCustomObject Json: ControlJson CustomObject=> Control
+WebAutomation.LaunchChrome.LaunchChrome Url: $'''https://chat.zalo.me/''' WindowState: WebAutomation.BrowserWindowState.Normal ClearCache: False ClearCookies: False WaitForPageToLoadTimeout: 60 Timeout: 60 PiPUserDataFolderMode: WebAutomation.PiPUserDataFolderModeEnum.AutomaticProfile TargetDesktop: $'''Local''' BrowserInstance=> Browser
+WAIT 3
+LOOP LoopIndex FROM 1 TO 1000000000 STEP 1
+    IF Control['continue'] = False THEN
+        EXIT LOOP
+    END
+    File.ReadTextFromFile.ReadText File: $'''%RootFolder%\\data\\pad\\current.js''' Encoding: File.TextFileEncoding.UTF8 Content=> JsSource
+    WebAutomation.ExecuteJavascript BrowserInstance: Browser Javascript: JsSource Result=> JsResult
+    IF JsResult = $'''''' THEN
+        EXIT LOOP
+    END
+    File.WriteText File: $'''%RootFolder%\\data\\pad\\result.json''' TextToWrite: JsResult AppendNewLine: False IfFileExists: File.IfFileExists.Overwrite Encoding: File.FileEncoding.UTF8
+    Scripting.RunPowershellScript.RunScript Script: $'''$env:PYTHONUTF8='1'
+Set-Location -LiteralPath '%RootFolder%\\collector_windows'
+$control = & '%RootFolder%\\.venv\\Scripts\\python.exe' -m agent.pad consume
+if ($LASTEXITCODE -ne 0) { throw 'PAD_CONSUME_FAILED' }
+Write-Output $control''' ScriptOutput=> ControlJson ScriptError=> ConsumeError
+    IF ConsumeError <> $'''''' THEN
+        EXIT LOOP
+    END
+    Variables.ConvertJsonToCustomObject Json: ControlJson CustomObject=> Control
+    IF Control['continue'] = False THEN
+        EXIT LOOP
+    END
+    WAIT Control['delay_seconds']
+END
+Scripting.RunPowershellScript.RunScript Script: $'''$env:PYTHONUTF8='1'
+Set-Location -LiteralPath '%RootFolder%\\collector_windows'
+& '%RootFolder%\\.venv\\Scripts\\python.exe' -m agent.pad stop''' ScriptOutput=> StopOutput ScriptError=> StopError

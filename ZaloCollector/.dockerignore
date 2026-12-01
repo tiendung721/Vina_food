@@ -1,0 +1,14 @@
+.env
+.env.*
+.venv
+data
+raw
+audit
+.git
+**/node_modules
+frontend/dist
+**/__pycache__
+.pytest_cache
+**/test-results
+**/playwright-report
+collector_windows/config/collector.json

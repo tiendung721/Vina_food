@@ -1,0 +1,216 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "collector_id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Collector Id",
+      "type": "string"
+    },
+    "batch_id": {
+      "format": "uuid",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "messages": {
+      "items": {
+        "$ref": "#/$defs/Message"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Messages",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "collector_id",
+    "batch_id",
+    "messages"
+  ],
+  "title": "Batch",
+  "type": "object",
+  "$defs": {
+    "Message": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "format": "uuid",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "group_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "group_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Group Name",
+          "type": "string"
+        },
+        "message_type": {
+          "const": "text",
+          "default": "text",
+          "title": "Message Type",
+          "type": "string"
+        },
+        "frame_id": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "pattern": "^message-frame_\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "qid_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qid Hash"
+        },
+        "identity_quality": {
+          "enum": [
+            "candidate_qid",
+            "candidate_frame"
+          ],
+          "title": "Identity Quality",
+          "type": "string"
+        },
+        "sender_name": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sender Name"
+        },
+        "sender_source": {
+          "enum": [
+            "displayed",
+            "verified_inferred",
+            "unknown"
+          ],
+          "title": "Sender Source",
+          "type": "string"
+        },
+        "sent_at_candidate": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sent At Candidate"
+        },
+        "timestamp_source": {
+          "enum": [
+            "frame_id_candidate",
+            "ui_verified",
+            "unknown"
+          ],
+          "title": "Timestamp Source",
+          "type": "string"
+        },
+        "display_time": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display Time"
+        },
+        "collected_at": {
+          "format": "date-time",
+          "title": "Collected At",
+          "type": "string"
+        },
+        "content_raw": {
+          "maxLength": 32768,
+          "minLength": 1,
+          "title": "Content Raw",
+          "type": "string"
+        },
+        "content_normalized": {
+          "maxLength": 32768,
+          "minLength": 1,
+          "title": "Content Normalized",
+          "type": "string"
+        },
+        "has_quote": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Has Quote"
+        },
+        "has_media": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Has Media"
+        }
+      },
+      "required": [
+        "event_id",
+        "group_id",
+        "group_name",
+        "identity_quality",
+        "sender_source",
+        "timestamp_source",
+        "collected_at",
+        "content_raw",
+        "content_normalized"
+      ],
+      "title": "Message",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

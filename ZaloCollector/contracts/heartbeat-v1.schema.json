@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "HealthEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "code": {
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[A-Z0-9_]+$",
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "default": "warning",
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "code",
+        "occurred_at"
+      ],
+      "title": "HealthEvent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "collector_id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Collector Id",
+      "type": "string"
+    },
+    "agent_version": {
+      "maxLength": 100,
+      "title": "Agent Version",
+      "type": "string"
+    },
+    "agent_state": {
+      "enum": [
+        "RUNNING",
+        "STOPPED",
+        "ERROR"
+      ],
+      "title": "Agent State",
+      "type": "string"
+    },
+    "pad_state": {
+      "maxLength": 100,
+      "title": "Pad State",
+      "type": "string"
+    },
+    "group_id": {
+      "maxLength": 100,
+      "title": "Group Id",
+      "type": "string"
+    },
+    "group_verified": {
+      "title": "Group Verified",
+      "type": "boolean"
+    },
+    "last_scan_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Scan At"
+    },
+    "last_ingest_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Ingest At"
+    },
+    "outbox_pending": {
+      "minimum": 0,
+      "title": "Outbox Pending",
+      "type": "integer"
+    },
+    "outbox_dead_letter": {
+      "minimum": 0,
+      "title": "Outbox Dead Letter",
+      "type": "integer"
+    },
+    "diagnostic_count": {
+      "minimum": 0,
+      "title": "Diagnostic Count",
+      "type": "integer"
+    },
+    "possible_gap": {
+      "title": "Possible Gap",
+      "type": "boolean"
+    },
+    "last_error_code": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Error Code"
+    },
+    "sent_at": {
+      "format": "date-time",
+      "title": "Sent At",
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/HealthEvent"
+      },
+      "maxItems": 20,
+      "title": "Events",
+      "type": "array"
+    }
+  },
+  "required": [
+    "collector_id",
+    "agent_version",
+    "agent_state",
+    "pad_state",
+    "group_id",
+    "group_verified",
+    "outbox_pending",
+    "outbox_dead_letter",
+    "diagnostic_count",
+    "possible_gap",
+    "sent_at"
+  ],
+  "title": "Heartbeat",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

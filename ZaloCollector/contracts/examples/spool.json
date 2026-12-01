@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "collector_id": "vinafood-win-01",
+  "run_id": "synthetic-contract",
+  "sequence": 1,
+  "group_id": "pws_demo",
+  "group_name": "Nhóm kiểm soát issue PWS (Tạm thời)",
+  "group_verified": true,
+  "scan_mode": "poll",
+  "collected_at": "2026-11-26T09:44:52.476996Z",
+  "messages": [
+    {
+      "frame_id": "message-frame_1795686292476_synthetic-contract",
+      "qid": "SYNTHETIC_synthetic-contract_0",
+      "sender_name": "Người dùng giả lập",
+      "sender_source": "displayed",
+      "timestamp_ms": 1795686292476,
+      "timestamp_source": "frame_id_candidate",
+      "display_time": null,
+      "content_raw": "[DỮ LIỆU GIẢ LẬP] Kiểm tra kết nối thu tin.\nDòng thứ hai có tiếng Việt và 🌾.",
+      "has_quote": false,
+      "has_media": false
+    },
+    {
+      "frame_id": "message-frame_1795686292477_synthetic-contract",
+      "qid": "SYNTHETIC_synthetic-contract_1",
+      "sender_name": "Người dùng giả lập",
+      "sender_source": "displayed",
+      "timestamp_ms": 1795686292477,
+      "timestamp_source": "frame_id_candidate",
+      "display_time": null,
+      "content_raw": "[DỮ LIỆU GIẢ LẬP] @Thành viên A đã nhận được thông báo.",
+      "has_quote": false,
+      "has_media": false
+    },
+    {
+      "frame_id": "message-frame_1795686292478_synthetic-contract",
+      "qid": "SYNTHETIC_synthetic-contract_2",
+      "sender_name": "Người dùng giả lập",
+      "sender_source": "displayed",
+      "timestamp_ms": 1795686292478,
+      "timestamp_source": "frame_id_candidate",
+      "display_time": null,
+      "content_raw": "[DỮ LIỆU GIẢ LẬP] <script>window.__unsafe=true</script> chỉ là văn bản.",
+      "has_quote": false,
+      "has_media": false
+    }
+  ],
+  "diagnostics": {
+    "frame_count": 3,
+    "text_count": 3,
+    "skipped_non_text": 0,
+    "possible_gap": false
+  }
+}

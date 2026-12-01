@@ -1,0 +1,17 @@
+# Runtime and credentials
+.env
+.env.*
+!.env.example
+collector_windows/config/collector.json
+.venv/
+**/__pycache__/
+.pytest_cache/
+data/
+raw/
+audit/
+*.log
+node_modules/
+frontend/dist/
+test-results/
+playwright-report/
+*.pem

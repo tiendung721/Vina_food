@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "collector_id": "vinafood-win-01",
+  "batch_id": "2cfb6287-e03f-4d12-a40e-34928a606e23",
+  "messages": [
+    {
+      "event_id": "00000000-0000-0000-0000-000000000000",
+      "group_id": "pws_demo",
+      "group_name": "Nhóm kiểm soát issue PWS (Tạm thời)",
+      "message_type": "text",
+      "frame_id": "message-frame_1795686292476_synthetic-contract",
+      "qid_hash": "cfa4f19064ced8f85b5f42a0bdcf870d0eff7d30d29e727f754c79b961d9720c",
+      "identity_quality": "candidate_qid",
+      "sender_name": "Người dùng giả lập",
+      "sender_source": "displayed",
+      "sent_at_candidate": "2026-11-26T09:44:52.476000Z",
+      "timestamp_source": "frame_id_candidate",
+      "display_time": null,
+      "collected_at": "2026-11-26T09:44:52.476996Z",
+      "content_raw": "[DỮ LIỆU GIẢ LẬP] Kiểm tra kết nối thu tin.\nDòng thứ hai có tiếng Việt và 🌾.",
+      "content_normalized": "[DỮ LIỆU GIẢ LẬP] Kiểm tra kết nối thu tin.\nDòng thứ hai có tiếng Việt và 🌾.",
+      "has_quote": false,
+      "has_media": false
+    }
+  ]
+}

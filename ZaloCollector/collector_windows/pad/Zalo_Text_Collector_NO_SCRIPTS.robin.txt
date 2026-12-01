@@ -1,0 +1,26 @@
+SET RootFolder TO $'''D:\\Work\\Project\\Vinafood\\ZaloCollector'''
+SET ControlJson TO $'''{"continue":false,"delay_seconds":0,"phase":"STOP"}'''
+Variables.ConvertJsonToCustomObject Json: ControlJson CustomObject=> Control
+IF Control['continue'] = False THEN
+    EXIT Code: 1 ErrorMessage: $'''ADD_INIT_POWERSHELL_ACTION'''
+END
+WebAutomation.LaunchChrome.LaunchChrome Url: $'''https://chat.zalo.me/''' WindowState: WebAutomation.BrowserWindowState.Normal ClearCache: False ClearCookies: False WaitForPageToLoadTimeout: 60 Timeout: 60 PiPUserDataFolderMode: WebAutomation.PiPUserDataFolderModeEnum.AutomaticProfile TargetDesktop: $'''Local''' BrowserInstance=> Browser
+WAIT 3
+LOOP LoopIndex FROM 1 TO 1000000000 STEP 1
+    IF Control['continue'] = False THEN
+        EXIT LOOP
+    END
+    File.ReadTextFromFile.ReadText File: $'''%RootFolder%\\data\\pad\\current.js''' Encoding: File.TextFileEncoding.UTF8 Content=> JsSource
+    WebAutomation.ExecuteJavascript BrowserInstance: Browser Javascript: JsSource Result=> JsResult
+    IF JsResult = $'''''' THEN
+        EXIT LOOP
+    END
+    File.WriteText File: $'''%RootFolder%\\data\\pad\\result.json''' TextToWrite: JsResult AppendNewLine: False IfFileExists: File.IfFileExists.Overwrite Encoding: File.FileEncoding.UTF8
+    SET ControlJson TO $'''{"continue":false,"delay_seconds":0,"phase":"STOP"}'''
+    Variables.ConvertJsonToCustomObject Json: ControlJson CustomObject=> Control
+    IF Control['continue'] = False THEN
+        EXIT LOOP
+    END
+    WAIT Control['delay_seconds']
+END
+SET StopPlaceholder TO $'''ADD_STOP_POWERSHELL_ACTION'''

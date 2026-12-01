@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "Diagnostics": {
+      "additionalProperties": false,
+      "properties": {
+        "frame_count": {
+          "minimum": 0,
+          "title": "Frame Count",
+          "type": "integer"
+        },
+        "text_count": {
+          "minimum": 0,
+          "title": "Text Count",
+          "type": "integer"
+        },
+        "skipped_non_text": {
+          "minimum": 0,
+          "title": "Skipped Non Text",
+          "type": "integer"
+        },
+        "possible_gap": {
+          "default": false,
+          "title": "Possible Gap",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "frame_count",
+        "text_count",
+        "skipped_non_text"
+      ],
+      "title": "Diagnostics",
+      "type": "object"
+    },
+    "RawMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "frame_id": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "qid": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qid"
+        },
+        "sender_name": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sender Name"
+        },
+        "sender_source": {
+          "default": "unknown",
+          "enum": [
+            "displayed",
+            "verified_inferred",
+            "unknown"
+          ],
+          "title": "Sender Source",
+          "type": "string"
+        },
+        "timestamp_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timestamp Ms"
+        },
+        "timestamp_source": {
+          "default": "unknown",
+          "enum": [
+            "frame_id_candidate",
+            "ui_verified",
+            "unknown"
+          ],
+          "title": "Timestamp Source",
+          "type": "string"
+        },
+        "display_time": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display Time"
+        },
+        "content_raw": {
+          "maxLength": 32768,
+          "minLength": 1,
+          "title": "Content Raw",
+          "type": "string"
+        },
+        "has_quote": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Has Quote"
+        },
+        "has_media": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Has Media"
+        }
+      },
+      "required": [
+        "content_raw"
+      ],
+      "title": "RawMessage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "collector_id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Collector Id",
+      "type": "string"
+    },
+    "run_id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_-]+$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 0,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "group_id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Group Id",
+      "type": "string"
+    },
+    "group_name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Group Name",
+      "type": "string"
+    },
+    "group_verified": {
+      "title": "Group Verified",
+      "type": "boolean"
+    },
+    "scan_mode": {
+      "enum": [
+        "initial_backfill",
+        "poll",
+        "catchup"
+      ],
+      "title": "Scan Mode",
+      "type": "string"
+    },
+    "collected_at": {
+      "format": "date-time",
+      "title": "Collected At",
+      "type": "string"
+    },
+    "messages": {
+      "items": {
+        "$ref": "#/$defs/RawMessage"
+      },
+      "maxItems": 500,
+      "title": "Messages",
+      "type": "array"
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/Diagnostics"
+    }
+  },
+  "required": [
+    "schema_version",
+    "collector_id",
+    "run_id",
+    "sequence",
+    "group_id",
+    "group_name",
+    "group_verified",
+    "scan_mode",
+    "collected_at",
+    "messages",
+    "diagnostics"
+  ],
+  "title": "Snapshot",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

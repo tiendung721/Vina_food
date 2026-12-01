@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "collector_id": "vinafood-win-01",
+  "group_id": "pws_demo",
+  "group_name": "Nhóm kiểm soát issue PWS (Tạm thời)",
+  "root_dir": "D:\\Work\\Project\\Vinafood\\ZaloCollector",
+  "zalo_url": "https://chat.zalo.me",
+  "poll_seconds": 5,
+  "history_target": 50,
+  "history_max_scrolls": 12,
+  "api_base_url": "http://127.0.0.1:8080",
+  "collector_token_env": "VINAFOOD_COLLECTOR_TOKEN",
+  "batch_size": 50,
+  "request_timeout_seconds": 15,
+  "heartbeat_seconds": 15,
+  "local_acked_retention_days": 30
+}
