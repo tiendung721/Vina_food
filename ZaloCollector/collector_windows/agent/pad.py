@@ -55,6 +55,10 @@ def commit(config,state,result,mode,messages=None):
 def advance(config,state,result):
     if not result.get("ok"):
         state["errors"]=state.get("errors",0)+1
+        if state.get("phase")=="SEARCH":
+            state["last_search_reason"]=result.get("reason")
+            state["search_candidates"]=result.get("candidate_count")
+            state["search_exact_matches"]=result.get("exact_count")
         code=result.get("code","DOM_CHANGED")
         if code in {"GROUP_UNVERIFIED","DOM_CHANGED"} and state["errors"]<3:
             state["phase"]="SEARCH";state["verified"]=False;return code
@@ -64,6 +68,8 @@ def advance(config,state,result):
     if phase=="SEARCH":
         if result["code"]=="GROUP_CLICKED":state["phase"]="VALIDATE"
         else:
+            state["last_search_reason"]=result.get("reason")
+            state["search_candidates"]=result.get("candidate_count")
             state["search_tries"]=state.get("search_tries",0)+1
             if state["search_tries"]>=15:state["stop"]=True;return "GROUP_NOT_FOUND"
     elif phase=="VALIDATE":
@@ -116,7 +122,7 @@ def next_script(config,state):
         "UP":"history_scroll","HISTORY":"scan_messages","POLL":"scan_messages"}[phase]
     folder=config.root/"data/pad"
     (folder/"current.js").write_text(script(config,op,"bottom" if phase in ("BEGIN","END") else "up"),encoding="utf-8")
-    delay=config.poll_seconds if phase=="POLL" else 1.5
+    delay=config.poll_seconds if phase=="POLL" else 3.5 if phase=="VALIDATE" else 1.5
     return {"continue":not state.get("stop",False),"delay_seconds":delay,"phase":phase}
 
 def main():

@@ -160,6 +160,19 @@
           "title": "Collected At",
           "type": "string"
         },
+        "last_collected_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Collected At"
+        },
         "content_raw": {
           "maxLength": 32768,
           "minLength": 1,

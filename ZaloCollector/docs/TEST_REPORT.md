@@ -77,3 +77,21 @@ Demo thu tin Zalo thật chưa đạt cổng nghiệm thu cuối cùng cho tới
 3. Chạy từ Welcome và nhóm khác; kiểm tra tên trùng/logout dừng an toàn.
 4. Thu tin PWS hợp lệ, đối chiếu một event_id xuyên suốt và chạy thử 30 phút/restart.
 5. Cập nhật bảng gate bằng bằng chứng thực tế. Không sửa thành PASS chỉ vì đã có source.
+
+## Cập nhật PAD thật 02/12/2026
+
+Bảng phía trên là snapshot kiểm thử ngày 26/11/2026. Lần PAD thật ngày 02/12/2026 (`run_id=253a8584-22fd-4679-a4d1-8b836b603b90`) đã tự mở đúng nhóm, cuộn và đọc DOM, ghi snapshot vào `data/spool/`, rồi chuyển sang `POLL` với `group_verified=true`, `error_code=null`. Báo cáo backfill ghi 12 tin chữ qua 2 lượt cuộn, dừng `NO_NEW_VISIBLE_TEXT`; không khẳng định đã lấy đủ 50 tin hoặc toàn bộ lịch sử. PAD-01/02 và chặng PAD -> spool của thu tin thật đã có bằng chứng PASS trong phiên này. E2E-02 tới SQLite/API/Mongo/Dashboard, phiên chạy 30 phút và restart trên nhóm thật vẫn chưa được kiểm chứng.
+
+Sau thay đổi selector cuộn, kiểm tra local: 22 pytest PASS, 12 DOM test PASS, frontend build PASS. Mười integration test dùng Docker được skip vì Docker Engine không chạy trong lần kiểm tra này; kết quả integration PASS ở bảng ngày 26/11 vẫn là kết quả của phiên trước.
+
+## Cập nhật giờ thu thập gần nhất 07/12/2026
+
+Đã bổ sung `last_collected_at`. Một quan sát mới hơn của cùng tin được Agent gửi lại với cùng event_id; server chỉ tăng thời gian quan sát và giữ nguyên nội dung, collected_at và received_at ban đầu. Replay cũ không làm thời gian lùi. Nếu quan sát mới đến trong khi chờ ACK, outbox giữ việc cập nhật mới ở PENDING để gửi tiếp. Biên nhận sau retention giữ thời gian quan sát và có thể khôi phục payload khi tin thực sự được đọc lại.
+
+Dashboard hiển thị “Thu thập gần nhất”, mặc định sắp xếp/lọc theo trường này, và giữ các thời điểm lần đầu trong chi tiết. Hợp đồng spool của PAD không đổi.
+
+Kiểm tra: 34 pytest unit/contract PASS; 11 integration HTTP/Mongo PASS; 18 DOM test PASS; frontend build PASS; hai luồng browser PASS, gồm phép thử đọc lại cập nhật giờ trên cùng một dòng. Phép thử browser mới ban đầu dùng accessible name quá chặt cho nút có icon; đã sửa locator và chạy lại thành công.
+
+Đã backup SQLite trước khi phục hồi thời gian từ archive. 122 archive được kiểm tra, không có file thiếu/không hợp lệ; 42 tin được phục hồi giờ quan sát mới hơn và được API ACK. Đối chiếu metadata MongoDB trước/sau xác nhận giờ thu/nhận lần đầu của toàn bộ 116 bản ghi có sẵn không thay đổi. Không dùng thời điểm bảo trì để giả lập giờ quét.
+
+API và web đã rebuild/restart trên Docker local; Agent Windows đã được khởi động lại bằng mã mới. Không thay đổi logic chạy liên tục của flow PAD trong thay đổi này.

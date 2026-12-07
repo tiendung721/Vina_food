@@ -23,6 +23,14 @@ def digest(text: str) -> str:
 def group_name(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
+def observation_time(data: dict) -> datetime | None:
+    value = data.get("last_collected_at") or data.get("collected_at")
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value.astimezone(timezone.utc)
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -40,6 +48,7 @@ class Message(StrictModel):
     timestamp_source: Literal["frame_id_candidate", "ui_verified", "unknown"]
     display_time: str | None = Field(default=None, max_length=200)
     collected_at: datetime
+    last_collected_at: datetime | None = None
     content_raw: str = Field(min_length=1, max_length=32768)
     content_normalized: str = Field(min_length=1, max_length=32768)
     has_quote: bool | None = None
@@ -52,7 +61,7 @@ class Message(StrictModel):
             raise ValueError("EMPTY_TEXT")
         return value
 
-    @field_validator("collected_at", "sent_at_candidate")
+    @field_validator("collected_at", "last_collected_at", "sent_at_candidate")
     @classmethod
     def timezone_required(cls, value: datetime | None) -> datetime | None:
         if value is not None and value.tzinfo is None:
@@ -72,6 +81,7 @@ class Message(StrictModel):
             raise ValueError("EMPTY_TEXT")
         if self.sender_name is None:
             self.sender_source = "unknown"
+        self.last_collected_at = max(self.collected_at, self.last_collected_at or self.collected_at)
         return self
 
 class Batch(StrictModel):

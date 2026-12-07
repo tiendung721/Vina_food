@@ -11,9 +11,10 @@ function createCollector(doc, win, cfg) {
   const originOK = () => win.location.origin==='https://chat.zalo.me';
   const ready = () => originOK() && s.verified===true;
   const state = () => win.__vinafoodCollector || (win.__vinafoodCollector={});
-  function validate() {
+  function validate(requireCollectionSelectors=true) {
     if(!originOK())return error('ORIGIN_NOT_ALLOWED');
-    if(!ready())return error('SELECTORS_UNVERIFIED');
+    if(requireCollectionSelectors && !ready())return error('SELECTORS_UNVERIFIED');
+    if(!s.header || !s.chatRoot)return error('SELECTORS_UNVERIFIED');
     if(s.login && doc.querySelector(s.login))return error('LOGIN_REQUIRED');
     const header=one(s.header),root=one(s.chatRoot);
     if(!header || !root)return error('DOM_CHANGED');
@@ -38,30 +39,56 @@ function createCollector(doc, win, cfg) {
   }
   function search() {
     if(!originOK())return error('ORIGIN_NOT_ALLOWED');
-    if(!ready())return error('SELECTORS_UNVERIFIED');
+    if(!s.searchInput || !s.searchResults || !s.resultRow || !s.resultName || !s.groupMarker)
+      return error('SELECTORS_UNVERIFIED');
     if(s.login && doc.querySelector(s.login))return error('LOGIN_REQUIRED');
     const input=one(s.searchInput);
     if(!input)return error('DOM_CHANGED');
+    const resultRows=()=>{
+      const containers=[...doc.querySelectorAll(s.searchResults)];
+      const rows=[...new Set(containers.flatMap(container=>[...container.querySelectorAll(s.resultRow)]))];
+      return {containers,rows};
+    };
+    const {containers,rows}=resultRows();
+    const matches=rows.filter(row=>{
+      const name=one(s.resultName,row);
+      return name && norm(name.textContent)===norm(cfg.group_name);
+    });
+    const distinctGroups=new Set(matches.map(row=>row.id || row));
+    if(distinctGroups.size>1)return {ok:false,code:'GROUP_AMBIGUOUS',reason:'MULTIPLE_DISTINCT_GROUPS',
+      candidate_count:rows.length,exact_count:matches.length};
+    if(matches.length) {
+      const marked=matches.filter(row=>row.matches(s.groupMarker)||row.querySelector(s.groupMarker));
+      if(!marked.length)
+        return {ok:false,code:'GROUP_AMBIGUOUS',reason:'GROUP_MARKER_MISSING',
+          candidate_count:rows.length,exact_count:matches.length};
+      const targetId=marked[marked.length-1].id;
+      state().proof={name:norm(cfg.group_name)};
+      // Give PAD time to finish ExecuteJavascript before Zalo handles the click.
+      // The next phase verifies the opened header before any scan.
+      win.setTimeout(()=>{
+        if(!originOK())return;
+        const liveMatches=resultRows().rows.filter(candidate=>{
+          const currentName=one(s.resultName,candidate);
+          return currentName && norm(currentName.textContent)===norm(cfg.group_name)
+            && (candidate.matches(s.groupMarker)||candidate.querySelector(s.groupMarker));
+        });
+        const liveGroups=new Set(liveMatches.map(candidate=>candidate.id || candidate));
+        if(liveGroups.size===1 && liveMatches.length) {
+          const liveRow=liveMatches[liveMatches.length-1];
+          if(!targetId || liveRow.id===targetId)liveRow.click();
+        }
+      },cfg.click_delay_ms ?? 2500);
+      return {ok:true,code:'GROUP_CLICKED'};
+    }
     if(norm(input.value)!==norm(cfg.group_name)) {
       const setter=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value')?.set;
       if(setter)setter.call(input,cfg.group_name);else input.value=cfg.group_name;
       input.dispatchEvent(new win.Event('input',{bubbles:true}));
       input.dispatchEvent(new win.Event('change',{bubbles:true}));
-      return {ok:true,code:'SEARCH_WAIT'};
+      return {ok:true,code:'SEARCH_WAIT',reason:'INPUT_UPDATED',candidate_count:rows.length};
     }
-    const results=one(s.searchResults);
-    if(!results)return {ok:true,code:'SEARCH_WAIT'};
-    const matches=[...results.querySelectorAll(s.resultRow)].filter(row=>{
-      const name=one(s.resultName,row);
-      return name && norm(name.textContent)===norm(cfg.group_name);
-    });
-    if(matches.length>1)return error('GROUP_AMBIGUOUS');
-    if(!matches.length)return {ok:true,code:'SEARCH_WAIT'};
-    const row=matches[0];
-    if(!s.groupMarker || !(row.matches(s.groupMarker)||row.querySelector(s.groupMarker)))return error('GROUP_AMBIGUOUS');
-    row.click();
-    state().proof={name:norm(cfg.group_name)};
-    return {ok:true,code:'GROUP_CLICKED'};
+    return {ok:true,code:'SEARCH_WAIT',reason:containers.length?'NO_EXACT_MATCH':'RESULTS_MISSING',candidate_count:rows.length};
   }
   function textOf(node) {
     if(typeof node.innerText==='string')return node.innerText;
@@ -113,13 +140,21 @@ function createCollector(doc, win, cfg) {
   }
   function scroll() {
     const valid=validate();if(!valid.ok)return valid;
-    const node=one(s.scrollRoot);
-    if(!node || !(valid.root===node || valid.root.contains(node) || node.contains(valid.root)))return error('DOM_CHANGED');
+    if(!s.scrollRoot || !s.frame)return error('SELECTORS_UNVERIFIED');
+    const candidates=[...doc.querySelectorAll(s.scrollRoot)].filter(node=>
+      valid.root.contains(node) && node.clientHeight>0 &&
+      ['auto','scroll'].includes(win.getComputedStyle(node).overflowY) &&
+      node.querySelector(s.frame));
+    if(candidates.length!==1)return error('DOM_CHANGED');
+    const node=candidates[0],before=node.scrollTop;
     if(cfg.direction==='bottom')node.scrollTop=node.scrollHeight;
     else node.scrollTop=Math.max(0,node.scrollTop-Math.max(200,node.clientHeight*.8));
+    if(node.scrollHeight>node.clientHeight &&
+      ((cfg.direction==='bottom' && node.scrollTop===0) ||
+       (cfg.direction!=='bottom' && before>0 && node.scrollTop>=before)))return error('DOM_CHANGED');
     node.dispatchEvent(new win.Event('scroll',{bubbles:true}));
     return {ok:true,code:'SCROLLED',at_top:node.scrollTop===0};
   }
-  return {probe,group_search:search,group_validate:()=>{const v=validate();return v.ok?
+  return {probe,group_search:search,group_validate:()=>{const v=validate(false);return v.ok?
     {ok:true,code:v.code,group_name:v.group_name}:v;},scan_messages:scan,history_scroll:scroll};
 }

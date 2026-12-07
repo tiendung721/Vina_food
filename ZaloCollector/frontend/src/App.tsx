@@ -29,7 +29,7 @@ export default function App(){
  const [data,setData]=useState<any>({items:[],total:0}),[overview,setOverview]=useState<any>({}),[timeline,setTimeline]=useState<any[]>([]);
  const [collectors,setCollectors]=useState<Collector[]>([]),[groups,setGroups]=useState<any[]>([]);
  const [loading,setLoading]=useState(false),[error,setError]=useState(''),[refresh,setRefresh]=useState(0);
- const [params,setParams]=useState<Record<string,any>>({page:1,page_size:25,time_field:'received_at',sort:'-received_at'});
+ const [params,setParams]=useState<Record<string,any>>({page:1,page_size:25,time_field:'last_collected_at',sort:'-last_collected_at'});
  const [detail,setDetail]=useState<ZaloMessage|null>(null),[passwordOpen,setPasswordOpen]=useState(false);
  const [passwordForm]=Form.useForm();const requestSequence=useRef(0);
  const login=useCallback((u:any)=>{setCSRF(u.csrf_token);setUser(u);},[]);
@@ -58,9 +58,9 @@ export default function App(){
  const showDetail=async(record:ZaloMessage)=>{try{setDetail(await api('/messages/'+record.id));}catch(e){toast.error((e as Error).message);}};
  const columns=[{title:'Nội dung tin nhắn',dataIndex:'content_raw',key:'content',render:(v:string,r:ZaloMessage)=><button className="message-link" onClick={()=>showDetail(r)}><span className="preview">{v}</span><span className="message-group">{r.group_name}</span></button>},
  {title:'Người gửi',dataIndex:'sender_name',width:165,render:(v:string|null)=>v||<span className="muted">Không có thông tin</span>},
- {title:'Server nhận',dataIndex:'received_at',width:170,render:formatTime},
+ {title:'Thu thập gần nhất',dataIndex:'last_collected_at',width:180,render:(v:string|undefined,r:ZaloMessage)=>formatTime(v||r.collected_at)},
  {title:'Nguồn',dataIndex:'collector_id',width:170,render:(v:string)=><Tag>{v}</Tag>}];
- const msgTable=(small=false)=><Table<ZaloMessage> rowKey="id" columns={small?columns:[...columns.slice(0,2),{title:'Giờ gửi ứng viên',dataIndex:'sent_at_candidate',width:170,render:formatTime},{title:'Thu thập lúc',dataIndex:'collected_at',width:170,render:formatTime},...columns.slice(2)]} dataSource={data.items||[]} loading={loading}
+ const msgTable=(small=false)=><Table<ZaloMessage> rowKey="id" columns={small?columns:[...columns.slice(0,2),{title:'Giờ gửi ứng viên',dataIndex:'sent_at_candidate',width:170,render:formatTime},{title:'Thu thập lần đầu',dataIndex:'collected_at',width:170,render:formatTime},...columns.slice(2)]} dataSource={data.items||[]} loading={loading}
  pagination={small?false:{current:params.page,pageSize:params.page_size,total:data.total,showSizeChanger:true,showTotal:(n)=>n+' tin',
  onChange:(page,page_size)=>setParams(p=>({...p,page,page_size}))}} scroll={{x:850}}/>;
  const filterBar=<div className="filters">
@@ -69,7 +69,7 @@ export default function App(){
  <Select aria-label="Lọc nhóm" placeholder="Tất cả nhóm" allowClear value={params.group_id} onChange={group_id=>change({group_id})} style={{minWidth:230}}
  options={groups.map(g=>({value:g.group_id,label:g.display_name}))}/>
  <Select aria-label="Trường thời gian" value={params.time_field} onChange={time_field=>change({time_field})} options={[
- {value:'received_at',label:'Theo server nhận'},{value:'collected_at',label:'Theo lúc thu thập'},{value:'sent_at_candidate',label:'Theo giờ gửi ứng viên'}]} style={{width:200}}/>
+ {value:'last_collected_at',label:'Theo thu thập gần nhất'},{value:'received_at',label:'Theo server nhận lần đầu'},{value:'collected_at',label:'Theo thu thập lần đầu'},{value:'sent_at_candidate',label:'Theo giờ gửi ứng viên'}]} style={{width:220}}/>
  <label className="date-filter">Từ ngày<Input type="date" value={params.date_from?.slice(0,10)||''} onChange={e=>change({date_from:e.target.value?e.target.value+'T00:00:00+07:00':''})}/></label>
  <label className="date-filter">Đến trước ngày<Input type="date" value={params.date_to?.slice(0,10)||''} onChange={e=>change({date_to:e.target.value?e.target.value+'T00:00:00+07:00':''})}/></label>
  </div>;
@@ -79,7 +79,7 @@ export default function App(){
  const dead=collectors.reduce((n,c)=>n+(c.heartbeat?.outbox_dead_letter||0),0);
  return <Layout className="app-layout"><Sider width={240} breakpoint="lg" collapsedWidth={70}>
  <div className="brand"><span className="brand-icon">V</span><div><strong>VINAFOOD</strong><small>Zalo Collector</small></div></div>
- <div className="nav-caption">KHÔNG GIAN LÀM VIỆC</div><Menu mode="inline" theme="dark" selectedKeys={[page]} items={menus.map(item=>({...item,'aria-label':item.label}))} onClick={e=>{setPage(e.key);setParams({page:1,page_size:25,time_field:'received_at',sort:'-received_at'});}}/>
+ <div className="nav-caption">KHÔNG GIAN LÀM VIỆC</div><Menu mode="inline" theme="dark" selectedKeys={[page]} items={menus.map(item=>({...item,'aria-label':item.label}))} onClick={e=>{setPage(e.key);setParams({page:1,page_size:25,time_field:'last_collected_at',sort:'-last_collected_at'});}}/>
  <div className="sider-note">Thu thập văn bản<br/><span>Nhóm PWS · Phiên bản 2.0</span></div></Sider>
  <Layout><Header className="header"><span className="header-label">Không gian tin nhắn</span><Space><Tag color="cyan">Giờ Việt Nam</Tag><span>{user.username}</span>
  <Button icon={<LockOutlined/>} title="Đổi mật khẩu" aria-label="Đổi mật khẩu" onClick={()=>setPasswordOpen(true)}/>
@@ -99,10 +99,10 @@ export default function App(){
  <Col xs={24} xl={9}><Card title="Kết nối bộ thu">{collectors.map(c=><div className="collector-summary" key={c.collector_id}><Space><CloudSyncOutlined/><strong>{c.collector_id}</strong></Space>
  <Tag color={statusColors[c.status]}>{statusLabels[c.status]}</Tag><p className="muted">Quét cuối: {formatTime(c.heartbeat?.last_scan_at)}</p>
  {c.heartbeat?.last_error_code&&<Alert type="warning" message={c.heartbeat.last_error_code}/>}</div>)}</Card></Col></Row>
- <Card className="section-card" title="Tin nhắn nhận gần đây" extra={<Button type="link" onClick={()=>setPage('messages')}>Xem danh sách</Button>}>{msgTable(true)}</Card>
+ <Card className="section-card" title="Tin nhắn thu thập gần đây" extra={<Button type="link" onClick={()=>setPage('messages')}>Xem danh sách</Button>}>{msgTable(true)}</Card>
  <p className="updated">Cập nhật số liệu: {formatTime(overview.updated_at)}</p></>}
  {page==='messages'&&<Card title={'Danh sách · '+(data.total??0)+' tin'} extra={<Space><Select aria-label="Sắp xếp" value={params.sort} onChange={sort=>change({sort})} style={{width:210}} options={[
- {value:'-received_at',label:'Server nhận: mới trước'},{value:'received_at',label:'Server nhận: cũ trước'},{value:'-sent_at_candidate',label:'Giờ gửi ứng viên: mới trước'}]}/>
+ {value:'-last_collected_at',label:'Thu gần nhất: mới trước'},{value:'last_collected_at',label:'Thu gần nhất: cũ trước'},{value:'-received_at',label:'Server nhận: mới trước'},{value:'received_at',label:'Server nhận: cũ trước'},{value:'-sent_at_candidate',label:'Giờ gửi ứng viên: mới trước'}]}/>
  <Button icon={<DownloadOutlined/>} onClick={async()=>{try{const truncated=await exportMessages(params);toast[truncated?'warning':'success'](truncated?'Đã xuất tối đa 10.000 tin. Hãy thu hẹp bộ lọc để lấy đầy đủ.':'Đã xuất dữ liệu JSONL.');}catch(e){toast.error((e as Error).message);}}}>Xuất JSONL</Button></Space>}>{msgTable()}</Card>}
  {page==='collectors'&&<><Alert type="info" showIcon message="Agent và PAD được giám sát riêng. Agent còn chạy chưa có nghĩa đang thu được tin." style={{marginBottom:20}}/>
  {collectors.map(c=><Card key={c.collector_id} title={c.collector_id} extra={<Tag color={statusColors[c.status]}>{statusLabels[c.status]}</Tag>}>
@@ -134,7 +134,8 @@ export default function App(){
  {key:'sender',label:'Người gửi',children:detail.sender_name||'Không có thông tin'},{key:'group',label:'Nhóm',children:detail.group_name},
  {key:'sent',label:'Giờ gửi ứng viên',children:formatTime(detail.sent_at_candidate)},{key:'tsrc',label:'Nguồn thời gian',children:detail.timestamp_source},
  {key:'display',label:'Giờ hiển thị trên Zalo',children:detail.display_time||'Không đọc được'},
- {key:'collected',label:'Thu thập lúc',children:formatTime(detail.collected_at)},{key:'received',label:'Server nhận lúc',children:formatTime(detail.received_at)},
+ {key:'last_collected',label:'Thu thập gần nhất',children:formatTime(detail.last_collected_at||detail.collected_at)},
+ {key:'collected',label:'Thu thập lần đầu',children:formatTime(detail.collected_at)},{key:'received',label:'Server nhận lần đầu',children:formatTime(detail.received_at)},
  {key:'event',label:'Event ID',children:<Typography.Text copyable>{detail.event_id}</Typography.Text>},{key:'frame',label:'Frame ID',children:detail.frame_id||'—'},
  {key:'identity',label:'Chất lượng định danh',children:detail.identity_quality},{key:'quote',label:'Có trích dẫn',children:detail.has_quote===null?'Chưa xác định':detail.has_quote?'Có':'Không'},
  {key:'media',label:'Có media',children:detail.has_media===null?'Chưa xác định':detail.has_media?'Có':'Không'}]}/></>}

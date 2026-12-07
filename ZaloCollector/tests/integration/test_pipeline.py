@@ -143,3 +143,41 @@ def test_concurrent_conflicting_alias_enrichment(env):
         responses=list(pool.map(lambda b:post_batch(env,b).json()["results"][0],requests))
     assert sum(r["status"]=="duplicate" for r in responses)==1
     assert sum(r["error_code"]=="IDENTITY_CONFLICT" for r in responses)==4
+
+
+def test_rescan_updates_last_collection_without_replacing_the_message(env,client,tmp_path,monkeypatch):
+    from datetime import timedelta
+    from shared.models import utcnow,iso
+    c=Config(root_dir=str(tmp_path),api_base_url=env['APP_BASE_URL'])
+    c.folders();monkeypatch.setenv(c.collector_token_env,env['VINAFOOD_COLLECTOR_TOKEN'])
+    data=fixture();data['messages']=data['messages'][:1]
+    marker='synthetic-rescan-'+str(uuid4())
+    data['messages'][0]['content_raw']='[DỮ LIỆU GIẢ LẬP] '+marker
+    original_time=utcnow().replace(microsecond=0)-timedelta(hours=1)
+    data['collected_at']=iso(original_time)
+    db=connect(c.root)
+    try:
+        path=c.root/'data/spool/first.json';atomic(path,data);process_file(db,c,path)
+        original_payload=json.loads(db.execute('SELECT payload_json FROM messages').fetchone()[0])
+        assert sync_once(db,c)['sent']==1
+        mid=db.execute('SELECT server_message_id FROM outbox').fetchone()[0]
+        first=client.get('/api/v1/messages/'+mid).json()
+        update=copy.deepcopy(data);update['sequence']=2
+        update['collected_at']=iso(original_time+timedelta(minutes=30))
+        path=c.root/'data/spool/rescan.json';atomic(path,update)
+        assert process_file(db,c,path)['duplicate']==1
+        assert sync_once(db,c)['sent']==1
+        assert db.execute('SELECT server_message_id FROM outbox').fetchone()[0]==mid
+        stored=client.get('/api/v1/messages/'+mid).json()
+        assert stored['received_at']==first['received_at']
+        assert stored['collected_at']==first['collected_at']
+        assert stored['last_collected_at']!=first['last_collected_at']
+        assert stored['content_raw']==first['content_raw']
+        rows=client.get('/api/v1/messages',params={'q':marker,'time_field':'last_collected_at',
+            'date_from':update['collected_at'],'sort':'-last_collected_at'}).json()
+        assert rows['total']==1 and rows['items'][0]['id']==mid
+        # Delayed retries must not overwrite the newer observation on the server.
+        body={'schema_version':1,'collector_id':c.collector_id,'batch_id':str(uuid4()),'messages':[original_payload]}
+        assert post_batch(env,body).json()['results'][0]['status']=='duplicate'
+        assert client.get('/api/v1/messages/'+mid).json()['last_collected_at']==stored['last_collected_at']
+    finally:db.close()

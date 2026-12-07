@@ -33,7 +33,7 @@ def cleanup(db,config,apply=False):
     try:
         for row in messages:
             old=json.loads(row["payload_json"])
-            receipt={key:old.get(key) for key in ("event_id","group_id","frame_id","qid_hash","identity_quality")}
+            receipt={key:old.get(key) for key in ("event_id","group_id","frame_id","qid_hash","identity_quality","collected_at","last_collected_at")}
             db.execute("UPDATE messages SET payload_json=?,purged_at=? WHERE event_id=?",
                 (json.dumps(receipt),iso(),row["event_id"]))
         db.commit()

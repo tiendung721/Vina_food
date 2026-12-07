@@ -1,7 +1,7 @@
 export interface ZaloMessage {
  id:string;event_id:string;group_id:string;group_name:string;collector_id:string;
  sender_name:string|null;sender_source:string;sent_at_candidate:string|null;
- timestamp_source:string;display_time:string|null;collected_at:string;received_at:string;
+ timestamp_source:string;display_time:string|null;collected_at:string;received_at:string;last_collected_at?:string;
  content_raw:string;content_normalized:string;frame_id:string|null;qid_hash:string|null;
  identity_quality:string;has_quote:boolean|null;has_media:boolean|null;
 }

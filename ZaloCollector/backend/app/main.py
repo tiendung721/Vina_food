@@ -177,7 +177,7 @@ def create_app(settings=None):
                 if len(p[name])>200: fail(422,"SEARCH_TOO_LONG")
                 q[key]={"$regex":re.escape(normalize(p[name])),"$options":"i"}
         tf=p.get("time_field","received_at")
-        if tf not in {"received_at","collected_at","sent_at_candidate"}: fail(422,"INVALID_TIME_FIELD")
+        if tf not in {"received_at","collected_at","last_collected_at","sent_at_candidate"}: fail(422,"INVALID_TIME_FIELD")
         bounds={}
         for name,op in (("date_from","$gte"),("date_to","$lt")):
             if p.get(name):
@@ -192,8 +192,8 @@ def create_app(settings=None):
     @app.get("/api/v1/messages")
     def messages(request: Request,page:int=Query(1,ge=1,le=10000),page_size:int=Query(25,ge=1,le=100),
                  s=Depends(admin),r=Depends(repo)):
-        q,_=filters(request); sort=request.query_params.get("sort","-received_at")
-        if sort.lstrip("-") not in {"received_at","collected_at","sent_at_candidate","sender_name"}: fail(422,"INVALID_SORT")
+        q,_=filters(request); sort=request.query_params.get("sort","-last_collected_at")
+        if sort.lstrip("-") not in {"received_at","collected_at","last_collected_at","sent_at_candidate","sender_name"}: fail(422,"INVALID_SORT")
         direction=-1 if sort.startswith("-") else 1
         cursor=r.messages.find(q).sort([(sort.lstrip("-"),direction),("_id",direction)]).skip((page-1)*page_size).limit(page_size).max_time_ms(5000)
         return {"items":[public(v) for v in cursor],"total":r.messages.count_documents(q,maxTimeMS=5000),"page":page,"page_size":page_size}

@@ -35,3 +35,29 @@ test('login, overview, search, detail, export, monitoring and logout',async({pag
  await page.getByRole('button',{name:'Đăng xuất'}).click();
  await expect(page.getByRole('heading',{name:'Đăng nhập quản trị'})).toBeVisible();
 });
+
+test('rescanned messages update the displayed collection time in the same row',async({page})=>{
+ let observed='2026-12-07T04:20:21Z';
+ const record=()=>({id:'synthetic-ui-row',event_id:'synthetic-ui-event',group_id:'pws_demo',group_name:'Nhóm giả lập',
+  collector_id:'synthetic-ui',sender_name:'Người thử',content_raw:'[DỮ LIỆU GIẢ LẬP] Kiểm tra giờ quét lại',
+  collected_at:'2026-12-07T03:35:54Z',received_at:'2026-12-07T03:48:45Z',last_collected_at:observed});
+ await page.route('**/api/v1/**',async route=>{
+  const url=new URL(route.request().url());let body:any={items:[]};
+  if(url.pathname.endsWith('/auth/me'))body={username:'synthetic-admin',csrf_token:'synthetic-csrf'};
+  else if(url.pathname.endsWith('/statistics/overview'))body={total:1,today:1,missing_time:0};
+  else if(url.pathname.endsWith('/messages'))body={items:[record()],total:1,page:1,page_size:25};
+  else if(url.pathname.endsWith('/messages/synthetic-ui-row'))body=record();
+  await route.fulfill({json:body});
+ });
+ await page.goto('/');
+ await expect(page.getByRole('columnheader',{name:'Thu thập gần nhất',exact:true})).toBeVisible();
+ await expect(page.locator('.ant-table-tbody')).toContainText('11:20:21');
+ await expect(page.locator('.ant-table-tbody')).not.toContainText('10:48:45');
+ observed='2026-12-07T04:30:00Z';
+ await page.getByRole('button',{name:/Làm mới/}).click();
+ await expect(page.locator('.ant-table-tbody')).toContainText('11:30:00');
+ await expect(page.locator('.message-link')).toHaveCount(1);
+ await page.locator('.message-link').click();
+ await expect(page.getByText('Server nhận lần đầu',{exact:true})).toBeVisible();
+ await expect(page.locator('.ant-descriptions')).toContainText('10:48:45');
+});

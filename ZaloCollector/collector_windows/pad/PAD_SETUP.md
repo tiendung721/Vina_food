@@ -32,7 +32,7 @@ Ghi selector vào collector_windows/javascript/selectors.json:
 
 Trong Designer, mở UI elements > Add UI element, capture lần lượt ô search, dòng kết quả nhóm, tiêu đề và vùng cuộn. Dùng selector editor loại các giá trị biến động sau reload; không loại mất điều kiện phân biệt nhóm. Nếu action cần UI element thay vì JS, chọn đúng element đã capture từ repository của flow.
 
-Đặt verified=true chỉ sau các test PAD-02/03/04 tương ứng đã xác minh selector; lưu bằng chứng đã che thông tin riêng tư vào docs/ZALO_DOM.md. Khi selector chưa được xác minh, flow dừng SELECTORS_UNVERIFIED và không đọc tin.
+Selector tìm/mở nhóm và vùng cuộn đã được quan sát trong Chrome do PAD điều khiển; bằng chứng cấu trúc nằm trong docs/ZALO_DOM.md. `verified=true` hiện cho phép chạy thử bước cuộn và đọc tin; mã vẫn kiểm tra đúng nhóm và duy nhất một vùng cuộn hợp lệ trước khi thao tác. Chỉ đánh dấu các test PAD-02/03/04 là PASS sau khi có kết quả PAD thật, và không dùng fixture thay cho bằng chứng thu tin thật.
 
 ## Dựng Main bằng UI
 

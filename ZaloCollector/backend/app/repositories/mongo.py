@@ -2,7 +2,7 @@ from bson import ObjectId
 from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError
 from pymongo.write_concern import WriteConcern
-from shared.models import compatible, digest, utcnow
+from shared.models import compatible, digest, utcnow, observation_time
 from argon2 import PasswordHasher
 
 class Repository:
@@ -20,6 +20,10 @@ class Repository:
                 partialFilterExpression={key: {"$type": "string"}})
         self.messages.create_index([("group_id", 1), ("received_at", -1), ("_id", -1)])
         self.messages.create_index([("group_id", 1), ("sent_at_candidate", -1), ("_id", -1)])
+        self.messages.update_many({"last_collected_at":{"$exists":False}},
+            [{"$set":{"last_collected_at":{"$ifNull":["$collected_at","$received_at"]}}}])
+        self.messages.create_index([("last_collected_at", -1), ("_id", -1)])
+        self.messages.create_index([("group_id", 1), ("last_collected_at", -1), ("_id", -1)])
         for collection, key in (("groups", "group_id"), ("collectors", "collector_id"), ("admin_users", "username")):
             self.db[collection].create_index(key, unique=True)
         self.db.sessions.create_index("token_hash", unique=True)
@@ -65,7 +69,7 @@ class Repository:
                 error = compatible(existing, payload)
                 if error:
                     return "rejected", None, error, False
-                # Keep first observation. Add a new alias only when the other alias proves identity.
+                # Preserve first-observation data; only enrich identity and advance last seen.
                 additions = {key: payload[key] for key in ("qid_hash", "frame_id")
                              if payload.get(key) and not existing.get(key)}
                 if additions:
@@ -78,6 +82,10 @@ class Repository:
                             return 'rejected', None, error, False
                     except DuplicateKeyError:
                         return "rejected", None, "IDENTITY_CONFLICT", False
+                observed=max(observation_time(existing),observation_time(payload))
+                self.messages.update_one({"_id":existing["_id"],"$or":[
+                    {"last_collected_at":{"$lt":observed}}, {"last_collected_at":{"$exists":False}}]},
+                    {"$max":{"last_collected_at":observed},"$set":{"updated_at":utcnow()}})
                 return "duplicate", str(existing["_id"]), None, False
             now = utcnow()
             try:

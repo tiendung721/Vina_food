@@ -8,5 +8,5 @@ def main():
     c=Config()
     for name in ("probe","group_search","group_validate","scan_messages","history_scroll"):
         (ROOT/"collector_windows/javascript"/(name+".js")).write_text(script(c,name),encoding="utf-8")
-    print("Standalone scripts regenerated from core.js. Selectors remain unverified until tested.")
+    print("Standalone scripts regenerated from core.js; verify collection on the live PAD browser.")
 if __name__=="__main__":main()

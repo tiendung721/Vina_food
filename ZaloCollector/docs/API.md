@@ -16,13 +16,15 @@ POST /collector/messages/batch theo contracts/ingest-v1.schema.json. Envelope sa
 
 Response 200 có batch_id, schema_version và results gồm item_index, event_id, status, server_message_id, error_code, retryable. accepted/duplicate mới được ACK khi đúng batch/index/UUID và có server ID. rejected giữ local raw; retry giữ pending. Mỗi item ngoài group trả GROUP_NOT_ALLOWED và không insert.
 
+`collected_at` và `received_at` giữ thời điểm thu/nhận lần đầu. `last_collected_at` là thời điểm thu gần nhất; payload cũ không có trường này được suy ra từ `collected_at`. Khi đọc lại cùng định danh và cùng nội dung, Agent gửi cập nhật với cùng event_id, server tăng `last_collected_at` theo thời điểm quan sát lớn nhất mà không tạo bản ghi khác. Gửi lại quan sát cũ không làm thời gian lùi hoặc biến thành giờ gửi request.
+
 401 token sai, 403 collector_id không khớp, 429 rate limit, 503 DB unavailable. Giao tiếp Agent không tự follow redirect và luôn xác minh TLS.
 
 ## Danh sách và xuất
 
 GET /messages: q, group_id, collector_id, sender, date_from, date_to, time_field, sort, page, page_size. q/sender tối đa 200 ký tự; page_size tối đa 100, page tối đa 10.000.
 
-time_field: received_at (mặc định), collected_at, sent_at_candidate. Ngày có timezone; khoảng [date_from,date_to). sort cho received_at, collected_at, sent_at_candidate, sender_name; tiền tố - là giảm dần, _id là tie-break.
+time_field: received_at (mặc định API), collected_at, last_collected_at, sent_at_candidate. Ngày có timezone; khoảng [date_from,date_to). sort cho received_at, collected_at, last_collected_at, sent_at_candidate, sender_name; mặc định -last_collected_at, tiền tố - là giảm dần, _id là tie-break. Dashboard mặc định lọc thời gian và sắp xếp theo lần thu gần nhất.
 
 GET /messages/{id} trả một bản ghi. ID sai/không có -> 404.
 

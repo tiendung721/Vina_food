@@ -52,7 +52,8 @@ def upload(db,config,messages,client):
             finish(db,m["event_id"],"RETRY","MISSING_ACK");continue
         status=ack.get("status")
         if status in ("accepted","duplicate") and isinstance(ack.get("server_message_id"),str) and ack["server_message_id"]:
-            finish(db,m["event_id"],"ACKED",server_id=ack["server_message_id"]);sent+=1
+            finish(db,m["event_id"],"ACKED",server_id=ack["server_message_id"],
+                   observed_at=m.get('last_collected_at') or m['collected_at']);sent+=1
         elif status=="rejected" and ack.get("retryable") is False:
             code=ack.get("error_code") or "REJECTED"
             finish(db,m["event_id"],"RETRY" if code=="GROUP_NOT_ALLOWED" else "DEAD_LETTER",code,delay=300)

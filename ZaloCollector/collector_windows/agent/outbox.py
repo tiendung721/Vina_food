@@ -1,5 +1,5 @@
 import json,time,random
-from shared.models import iso
+from shared.models import iso,observation_time
 
 def claim(db,limit=50):
     now=time.time()
@@ -15,9 +15,14 @@ def claim(db,limit=50):
         db.commit();return messages
     except BaseException: db.rollback();raise
 
-def finish(db,eid,status,error=None,server_id=None,delay=None):
+def finish(db,eid,status,error=None,server_id=None,delay=None,observed_at=None):
     if status=="ACKED":
-        db.execute("UPDATE outbox SET status=?,last_error_code=NULL,server_message_id=?,acked_at=?,lease_until=NULL WHERE event_id=?",
+        # A newer scan may arrive while the previous observation awaits its ACK.
+        if observed_at is not None:
+            current=json.loads(db.execute('SELECT payload_json FROM messages WHERE event_id=?',(eid,)).fetchone()[0])
+            if observation_time(current)>observation_time({'collected_at':observed_at}):
+                status='PENDING'
+        db.execute("UPDATE outbox SET status=?,last_error_code=NULL,server_message_id=?,acked_at=?,lease_until=NULL,next_retry_at=0 WHERE event_id=?",
                    (status,server_id,iso(),eid))
     else:
         row=db.execute("SELECT attempts FROM outbox WHERE event_id=?",(eid,)).fetchone()
