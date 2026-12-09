@@ -36,7 +36,8 @@ GET /statistics/timeline: mặc định 30 ngày, tối đa 366 bucket ngày; UI
 
 ## Quản trị và giám sát
 
-- GET /groups; PATCH /groups/{group_id}: display_name/enabled, tăng revision và audit. Không đẩy cấu hình xuống Windows.
+- GET/POST /groups; PATCH /groups/{group_id}; POST /groups/{group_id}/verify: quản trị nhóm động, tăng revision và audit. tracking_enabled điều khiển thu thập; enabled giữ vai trò chấp nhận ingest dữ liệu cũ. Xem [Multi-group PAD](MULTI_GROUP_PAD.md).
+- GET /collector/config; POST /collector/runtime-status: cấu hình và xác nhận áp dụng từng nhóm cho Agent/PAD chung; cần token Collector.
 - GET /collectors: heartbeat và trạng thái thực; không trả token hash.
 - POST /collectors/{collector_id}/rotate-token: token mới trả một lần; cập nhật secret Windows và restart Agent. Không tự chạy trong quá trình test.
 - POST /collector/heartbeat: contracts/heartbeat-v1.schema.json; sự kiện kỹ thuật giới hạn 20, chống ghi trùng theo event_id.
@@ -45,7 +46,38 @@ GET /statistics/timeline: mặc định 30 ngày, tối đa 366 bucket ngày; UI
 
 Health chỉ trả live/ready, không lộ cấu hình.
 
-## Lỗi
+## Thùng rác
+
+Các đường dẫn dưới đây có prefix `/api/v1`. Chi tiết hành vi và phạm vi dọn: [TRASH.md](TRASH.md).
+
+| API | Nội dung |
+|---|---|
+| POST `/messages/trash` | Body `{"ids":["<message ObjectId>"]}`; đưa các tin đang hoạt động vào thùng rác |
+| POST `/groups/{group_id}/trash` | Đưa nhóm vào thùng rác, tắt theo dõi, giữ các tin |
+| GET `/trash/messages` | Cùng bộ lọc tìm kiếm tin; phân trang, sắp theo thời điểm xóa mới trước |
+| GET `/trash/groups` | Danh sách nhóm trong thùng rác, phân trang |
+| POST `/trash/messages/restore`, `/trash/messages/purge` | Body `ids` là message ObjectId; chỉ tác động tin trong thùng rác |
+| POST `/trash/groups/restore`, `/trash/groups/purge` | Body `ids` là group_id; khôi phục ở trạng thái tắt hoặc xóa cấu hình, luôn giữ tin |
+| GET `/trash/cleanup` | `pending_count`: số tin xóa vĩnh viễn đang chờ xác nhận dọn bản local |
+| GET `/collector/deletions` | Token Collector; `known_version`, `version`, `after`, `limit` (mặc định 200, tối đa 500); snapshot nhất quán, sai phiên bản trả 409 |
+| POST `/collector/deletions/ack` | Token Collector; `items` gồm `message_id`, `change_id`, `state` (`PENDING`, `DONE`, `ERROR`, `BACKUP_PENDING`), tối đa 200 |
+
+POST quản trị yêu cầu cookie/CSRF. Mỗi body `ids` có 1–100 ID; lặp ID không nhân số lượng tác động. Chỉ xóa vĩnh viễn từ thùng rác; không tự dọn theo thời hạn. Kết quả có `changed`, `ids`; xóa nhóm có `messages_retained=true`. Tin trong thùng rác không xuất hiện ở các API danh sách/chi tiết/thống kê/xuất thường.
+
+GET `/groups` thêm `options`, chứa cả các nhóm đã xóa còn tin lịch sử để lọc; `items` chỉ có cấu hình hoạt động. Ingest trả `status=deleted`, `retryable=false`, `error_code=MESSAGE_DELETED` hoặc `GROUP_DELETED` cho bản gửi lại đã bị chặn. Agent bỏ bản chờ này thay vì retry/dead-letter. Biên nhận identity không chứa nội dung được giữ để chống tái nhập.
+
+## Lịch PAD và thu lại tin (09/12/2026)
+
+- `PATCH /groups/{group_id}` nhận `tracking_enabled` bất kể trạng thái xác minh/máy thu; bật lại giữ `tracking_session_id`. Xác minh là điều kiện đọc tin, không phải điều kiện lưu công tắc.
+- `GET /groups` thêm `message_count` (tin đang hoạt động) và `purged_count`; runtime thêm `WAITING`, `next_run_at`, `last_run_new_count`. `initial_history_count` là kết quả khởi tạo, không phải số tin hiện có.
+- `GET /groups/{group_id}/recovery-candidates`: các biên nhận tin đã xóa vĩnh viễn của nhóm, không có nội dung; `page`, `page_size` (1–100).
+- `POST /groups/{group_id}/recoveries`: Admin/CSRF, body `{"ids":["<deletion message_id>"]}` (1–100). Trả 201 và request ID. Tối đa một yêu cầu đang chuẩn bị/chạy cho mỗi nhóm. 409 khi lựa chọn thay đổi hoặc đã có yêu cầu chưa hoàn tất.
+- `GET /groups/{group_id}/recoveries`: 20 yêu cầu gần nhất với `received_count`, `target_count`, trạng thái `QUEUED`, `RUNNING`, `SENDING`, `COMPLETED`, `PARTIAL`, `ERROR`.
+- `GET /collector/config` thêm `recoveries`: request ID, nhóm/nguồn, tên/mã dòng, revision và danh sách biên nhận identity được phép đọc lại. Không chứa nội dung.
+- `POST /collector/runtime-status` thêm `recoveries`, `next_run_at`, `schedule_seconds`, `launcher_error`; PAD có trạng thái `WAITING`. `found_ids` chỉ ghi tin tìm thấy, không thay thế xác nhận ingest thành công.
+- Snapshot và Message thêm `recovery_request_id` optional; snapshot có `scan_mode=recovery`. Backend kiểm tra Collector, request, nhóm, identity và phiên bản biên nhận trước khi nhận lại. Payload mang quyền cũ sau lần xóa mới bị trả `deleted/RECOVERY_NOT_AUTHORIZED` hoặc `MESSAGE_DELETED`.
+
+## Định dạng lỗi API
 
 ~~~json
 {"error":{"code":"AUTH_REQUIRED","message":"AUTH_REQUIRED","request_id":"..."}}

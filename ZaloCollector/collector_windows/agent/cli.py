@@ -70,6 +70,9 @@ def main():
         checks['runtime_mode']=config.runtime_mode
         if config.runtime_mode=='managed':
             checks.pop('pad_health_exists',None)
+            checks['schedule_seconds']=config.schedule_seconds
+            checks['pad_auto_launch']=config.pad_auto_launch
+            checks['pad_flow']=config.pad_flow_id or config.pad_flow_name
             row=db.execute("SELECT value FROM runtime_meta WHERE key='last_pad_at'").fetchone()
             checks['last_pad_at']=json.loads(row[0]) if row else None
             checks['pad_command_exists']=(config.root/'data/pad_runtime/current.js').exists()

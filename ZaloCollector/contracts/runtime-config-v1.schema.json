@@ -1,0 +1,301 @@
+{
+  "$defs": {
+    "DeletionRule": {
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {
+          "pattern": "^[0-9a-f]{24}$",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "group_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Group Id",
+          "type": "string"
+        },
+        "group_name": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Group Name",
+          "type": "string"
+        },
+        "source_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Source Key",
+          "type": "string"
+        },
+        "event_id": {
+          "maxLength": 100,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "qid_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qid Hash"
+        },
+        "frame_id": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "state": {
+          "enum": [
+            "trashed",
+            "restored",
+            "purged"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "change_id": {
+          "maxLength": 100,
+          "title": "Change Id",
+          "type": "string"
+        },
+        "recovery_request_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recovery Request Id"
+        }
+      },
+      "required": [
+        "message_id",
+        "group_id",
+        "source_key",
+        "event_id",
+        "state",
+        "change_id"
+      ],
+      "title": "DeletionRule",
+      "type": "object"
+    },
+    "GroupSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "zalo_group_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Zalo Group Name",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tracking_enabled": {
+          "default": false,
+          "title": "Tracking Enabled",
+          "type": "boolean"
+        },
+        "tracking_session_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tracking Session Id"
+        },
+        "verification_request_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verification Request Id"
+        },
+        "expected_row_id": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Row Id"
+        },
+        "has_messages": {
+          "default": false,
+          "title": "Has Messages",
+          "type": "boolean"
+        },
+        "history_initialized": {
+          "default": false,
+          "title": "History Initialized",
+          "type": "boolean"
+        },
+        "source_key": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Key"
+        }
+      },
+      "required": [
+        "group_id",
+        "display_name",
+        "zalo_group_name",
+        "revision"
+      ],
+      "title": "GroupSpec",
+      "type": "object"
+    },
+    "RecoverySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "source_key": {
+          "title": "Source Key",
+          "type": "string"
+        },
+        "zalo_group_name": {
+          "title": "Zalo Group Name",
+          "type": "string"
+        },
+        "expected_row_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Row Id"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/DeletionRule"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "request_id",
+        "group_id",
+        "source_key",
+        "zalo_group_name",
+        "revision",
+        "targets"
+      ],
+      "title": "RecoverySpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "collector_id": {
+      "title": "Collector Id",
+      "type": "string"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "string"
+    },
+    "groups": {
+      "items": {
+        "$ref": "#/$defs/GroupSpec"
+      },
+      "title": "Groups",
+      "type": "array"
+    },
+    "recoveries": {
+      "items": {
+        "$ref": "#/$defs/RecoverySpec"
+      },
+      "title": "Recoveries",
+      "type": "array"
+    }
+  },
+  "required": [
+    "collector_id",
+    "revision",
+    "groups"
+  ],
+  "title": "RuntimeConfig",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

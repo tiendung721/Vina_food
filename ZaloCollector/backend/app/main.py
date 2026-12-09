@@ -16,6 +16,9 @@ from pymongo.errors import PyMongoError
 from shared.models import Batch, Heartbeat, Message, StrictModel, digest, group_name, iso, normalize, utcnow
 from .config import Settings
 from .repositories.mongo import Repository, public
+from .group_management import register_group_routes
+from .trash import register_trash_routes
+from .recovery import register_recovery_routes
 
 class Login(StrictModel):
     username: str = Field(min_length=1, max_length=100)
@@ -23,9 +26,6 @@ class Login(StrictModel):
 class PasswordChange(StrictModel):
     current_password: str = Field(max_length=512)
     new_password: str = Field(min_length=14, max_length=512)
-class GroupChange(StrictModel):
-    display_name: str | None = Field(default=None, min_length=1, max_length=300)
-    enabled: bool | None = None
 
 def fail(status, code):
     raise HTTPException(status, detail=code)
@@ -97,7 +97,10 @@ def create_app(settings=None):
         rate(r,"collector:"+c["collector_id"],240,60)
         return c
     def allowed(r,c,gid):
-        return gid in c["allowed_group_ids"] and bool(r.db.groups.find_one({"group_id":gid,"enabled":True}))
+        group=r.db.groups.find_one({'group_id':gid,'enabled':True}) or r.db.deleted_groups.find_one({'group_id':gid})
+        return bool(group and (group.get('collector_id')==c['collector_id'] or gid in c['allowed_group_ids']))
+    register_group_routes(app, admin, collector, repo)
+    register_recovery_routes(app, admin, collector, repo)
     @app.get("/health/live")
     def live(): return {"status":"live"}
     @app.get("/health/ready")
@@ -155,7 +158,7 @@ def create_app(settings=None):
             try:
                 status,mid,code,retry=r.ingest(message,c["collector_id"])
                 out.update(status=status,server_message_id=mid,error_code=code,retryable=retry)
-                if code: r.event(code,c["collector_id"])
+                if code and status!='deleted': r.event(code,c["collector_id"])
             except PyMongoError: out.update(status="retry",error_code="DATABASE_UNAVAILABLE",retryable=True)
             results.append(out)
         return {"schema_version":1,"batch_id":str(data.batch_id),"results":results}
@@ -167,7 +170,7 @@ def create_app(settings=None):
         for e in events: r.event(e["code"],c["collector_id"],c["collector_id"]+":"+e["event_id"],e["severity"])
         return {"ok":True,"server_time":iso()}
     def filters(request):
-        p=request.query_params; q={}
+        p=request.query_params; q={'deleted_at':None}
         for key in ("group_id","collector_id"):
             if p.get(key):
                 if len(p[key])>100: fail(422,"INVALID_FILTER")
@@ -189,6 +192,7 @@ def create_app(settings=None):
         if len(bounds)==2 and bounds["$gte"]>=bounds["$lt"]: fail(422,"INVALID_DATE_RANGE")
         if bounds: q[tf]=bounds
         return q,tf
+    register_trash_routes(app,admin,collector,repo,filters)
     @app.get("/api/v1/messages")
     def messages(request: Request,page:int=Query(1,ge=1,le=10000),page_size:int=Query(25,ge=1,le=100),
                  s=Depends(admin),r=Depends(repo)):
@@ -212,7 +216,7 @@ def create_app(settings=None):
     @app.get("/api/v1/messages/{mid}")
     def message(mid:str,s=Depends(admin),r=Depends(repo)):
         if not ObjectId.is_valid(mid): fail(404,"MESSAGE_NOT_FOUND")
-        item=r.messages.find_one({"_id":ObjectId(mid)})
+        item=r.messages.find_one({"_id":ObjectId(mid),'deleted_at':None})
         if not item: fail(404,"MESSAGE_NOT_FOUND")
         return public(item)
     @app.get("/api/v1/statistics/overview")
@@ -231,20 +235,6 @@ def create_app(settings=None):
             "format":"%Y-%m-%d","date":"$"+tf,"timezone":"Asia/Ho_Chi_Minh"}},"count":{"$sum":1}}},
             {"$sort":{"_id":1}},{"$limit":366}],maxTimeMS=5000))
         return {"items":[{"date":x["_id"],"count":x["count"]} for x in data],"time_field":tf,"max_buckets":366}
-    @app.get("/api/v1/groups")
-    def groups(s=Depends(admin),r=Depends(repo)):
-        return {"items":[public(v) for v in r.db.groups.find().limit(100)]}
-    @app.patch("/api/v1/groups/{gid}")
-    def group_update(gid:str,data:GroupChange,s=Depends(admin),r=Depends(repo)):
-        values=data.model_dump(exclude_none=True)
-        if "display_name" in values:
-            values["display_name"]=group_name(values["display_name"])
-            if not values["display_name"]: fail(422,"EMPTY_GROUP_NAME")
-        item=r.db.groups.find_one_and_update({"group_id":gid},{"$set":{**values,"updated_at":utcnow()},"$inc":{"revision":1}},
-            return_document=ReturnDocument.AFTER)
-        if not item: fail(404,"GROUP_NOT_FOUND")
-        r.audit(s["username"],"UPDATE_GROUP",gid,values)
-        return public(item)
     @app.get("/api/v1/collectors")
     def collectors(s=Depends(admin),r=Depends(repo)):
         result=[]
@@ -259,6 +249,27 @@ def create_app(settings=None):
                 or not hb.get("group_verified") or scan is None or scan < -30 or scan>30 or hb.get("last_error_code")
                 or not allowed(r,item,hb.get("group_id"))): status="DEGRADED"
             else: status="HEALTHY"
+            runtime = item.get('runtime')
+            if runtime:
+                runtime_age = (utcnow()-runtime['reported_at']).total_seconds()
+                if runtime_age > 45: status = 'STALE' if runtime_age <= 90 else 'OFFLINE'
+                elif runtime.get('pad_state') not in ('RUNNING','WAITING'): status = 'DEGRADED'
+                else:
+                    active = list(r.db.groups.find({'collector_id': item['collector_id'], 'tracking_enabled': True}))
+                    def healthy(g):
+                        st = g.get('runtime_status') or {}
+                        if (st.get('revision')!=g['revision'] or st.get('possible_gap') or st.get('last_error_code')
+                                or (st.get('oldest_pending_seconds') or 0)>runtime.get('schedule_seconds',120)+60):return False
+                        if st.get('state') in ('STARTING','VERIFYING','BACKFILLING') and runtime.get('pad_state')=='RUNNING':
+                            last_pad=runtime.get('last_pad_at')
+                            return bool(last_pad and -5<=(utcnow()-last_pad).total_seconds()<=60)
+                        return (st.get('state') in ('TRACKING','WAITING')
+                            and st.get('last_scan_at') and -5 <= (utcnow()-st['last_scan_at']).total_seconds() <= runtime.get('schedule_seconds',120)+60
+                            )
+                    status = 'READY' if not active else 'HEALTHY' if all(healthy(g) for g in active) else 'DEGRADED'
+                d['tracking_group_count'] = r.db.groups.count_documents({'collector_id':item['collector_id'],'tracking_enabled':True})
+                scans=[g.get('runtime_status',{}).get('last_scan_at') for g in r.db.groups.find({'collector_id':item['collector_id']}) if g.get('runtime_status')]
+                d['runtime']['last_scan_at']=max((v for v in scans if v),default=None)
             d.update(status=status,heartbeat_age_seconds=age);result.append(d)
         return {"items":result}
     @app.post("/api/v1/collectors/{cid}/rotate-token")

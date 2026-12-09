@@ -27,15 +27,20 @@ def source_for(db,gid,session_id=None):
     return row[0] if row else 'group:'+gid
 
 
-def blocked(db,gid,item,session_id=None,raw=False,source_key=None):
+def reread_allowed(rule, request_id):
+    return bool(request_id and rule.get('recovery_request_id')==request_id)
+
+
+def blocked(db,gid,item,session_id=None,raw=False,source_key=None,recovery_request_id=None):
     scope=source_key or source_for(db,gid,session_id)
-    return any(r['state']!='restored' and matches(r,gid,scope,item,raw) for r in rules(db))
+    rid=recovery_request_id or item.get('recovery_request_id')
+    return any(r['state']!='restored' and not reread_allowed(r,rid) and matches(r,gid,scope,item,raw) for r in rules(db))
 
 
-def browser_blocks(db,gid):
+def browser_blocks(db,gid,recovery_request_id=None):
     scope=source_for(db,gid)
     return [{k:r.get(k) for k in ('qid_hash','frame_id')} for r in rules(db)
-            if r['state']!='restored' and (r['group_id']==gid or r['source_key']==scope)]
+            if r['state']!='restored' and not reread_allowed(r,recovery_request_id) and (r['group_id']==gid or r['source_key']==scope)]
 
 
 def redact_snapshot(db,value):
@@ -91,10 +96,12 @@ def remove_local_message(db,eid):
         raise
 
 
-def _redact(value,all_rules,context=None,scopes=None):
+def _redact(value,all_rules,context=None,scopes=None,recovery_request_id=None):
     """Return a JSON copy without blocked bodies; keep identity-only DOM frontiers intact."""
-    if isinstance(value,list):return [clean for x in value if (clean:=_redact(x,all_rules,context,scopes)) is not None]
+    if isinstance(value,list):return [clean for x in value if (clean:=_redact(x,all_rules,context,scopes,recovery_request_id)) is not None]
     if not isinstance(value,dict):return value
+    recovery_request_id=value.get('recovery_request_id') or recovery_request_id
+    all_rules=[r for r in all_rules if not reread_allowed(r,recovery_request_id)]
     gid=value.get('group_id') or context
     if not gid and value.get('group_name'):
         candidates={r['group_id'] for r in all_rules if r['group_name']==value['group_name']}
@@ -104,9 +111,9 @@ def _redact(value,all_rules,context=None,scopes=None):
     output={}
     for key,item in value.items():
         if key in ('messages','history') and isinstance(item,list) and gid:
-            output[key]=[_redact(x,all_rules,gid,scopes) for x in item if not isinstance(x,dict) or not any(
+            output[key]=[_redact(x,all_rules,gid,scopes,recovery_request_id) for x in item if not isinstance(x,dict) or not any(
                 matches(r,gid,scope,x,raw='qid' in x) for r in all_rules)]
-        else:output[key]=_redact(item,all_rules,gid,scopes)
+        else:output[key]=_redact(item,all_rules,gid,scopes,recovery_request_id)
     if 'messages' in output and isinstance(output.get('diagnostics'),dict):
         output['diagnostics']['text_count']=len(output['messages'])
     return output
@@ -127,7 +134,7 @@ def _clean_database(db,all_rules):
     removed=0
     for row in db.execute('SELECT event_id,group_id,payload_json FROM messages').fetchall():
         item=json.loads(row['payload_json'])
-        if any(matches(r,row['group_id'],source_for(db,row['group_id']) if 'runtime_sessions' in tables else 'group:'+row['group_id'],item) for r in all_rules):
+        if any(not reread_allowed(r,item.get('recovery_request_id')) and matches(r,row['group_id'],source_for(db,row['group_id']) if 'runtime_sessions' in tables else 'group:'+row['group_id'],item) for r in all_rules):
             remove_local_message(db,row['event_id']);removed+=1
     if 'runtime_buffer' in tables:
         for row in db.execute('SELECT * FROM runtime_buffer').fetchall():

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS runtime_sessions(session_id TEXT PRIMARY KEY,group_id
 CREATE TABLE IF NOT EXISTS runtime_buffer(group_id TEXT,session_id TEXT,identity TEXT,observed_at TEXT NOT NULL,raw_json TEXT NOT NULL,
  PRIMARY KEY(group_id,session_id,identity));
 CREATE TABLE IF NOT EXISTS runtime_exports(file_id TEXT PRIMARY KEY,snapshot_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runtime_recoveries(request_id TEXT PRIMARY KEY,spec_json TEXT NOT NULL,state_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS local_deletions(message_id TEXT PRIMARY KEY,rule_json TEXT NOT NULL,cleanup_state TEXT NOT NULL DEFAULT 'PENDING',reported INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS redacted_files(path TEXT,old_hash TEXT,new_hash TEXT NOT NULL,PRIMARY KEY(path,old_hash));
 """

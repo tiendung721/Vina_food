@@ -12,10 +12,12 @@ from .spool import ingest_once
 from .uploader import sync_once
 from .heartbeat import send
 from . import deletions
+from .pad_launcher import PadLauncher
 
 
 def run(db, config):
     runtime=Runtime(db,config)
+    launcher=PadLauncher(config)
     stop=threading.Event()
     incoming=queue.SimpleQueue()
     deletion_snapshots=queue.SimpleQueue()
@@ -72,7 +74,7 @@ def run(db, config):
 
     worker=threading.Thread(target=network,name='collector-network',daemon=True)
     worker.start()
-    print('Managed Agent running. Start Zalo_Multi_Group_Common in PAD. Groups come from Dashboard.')
+    print('Scheduled Agent running. PAD is started for each due round; the default interval is 120 seconds.')
     last_fingerprint=None
     try:
         while not stop.is_set() and not stop_path.exists():
@@ -91,6 +93,7 @@ def run(db, config):
                     deletions.apply_snapshot(db,snapshot);runtime.publish_command()
                 deletions.cleanup(db,config)
                 runtime.tick()
+                launcher.tick(runtime)
                 ingest_once(db,config)
                 try: reports.get_nowait()
                 except queue.Empty: pass

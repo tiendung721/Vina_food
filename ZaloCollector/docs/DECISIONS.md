@@ -1,5 +1,11 @@
 # Quyết định triển khai
 
+## Bổ sung ngày 08/12/2026: thùng rác
+
+Theo yêu cầu mới của chủ dự án: xóa nhóm giữ toàn bộ tin cũ; tin và cấu hình nhóm được đưa vào thùng rác, khôi phục hoặc xóa vĩnh viễn tại đó. Không tự hết hạn. Khôi phục nhóm để theo dõi tắt. Purge tin xóa tài liệu nội dung khỏi MongoDB và dọn chọn lọc các bản Windows do Agent quản lý; biên nhận không chứa nội dung được giữ để chống tái nhập và không reset lượt lịch sử 50 tin. Đánh dấu rồi dọn thay cho thao tác xóa trực tiếp nhằm có khả năng khôi phục và xác nhận rõ số lượng. Backup nhị phân/bản xuất bên ngoài cần xử lý theo phạm vi trong [TRASH.md](TRASH.md); không báo hoàn tất local khi còn bản cần xử lý.
+
+## Quyết định ban đầu
+
 Ngày: 26/11/2026. Phạm vi chủ dự án xác nhận: chỉ thu văn bản; không phân loại. Đặc tả V2 là nguồn yêu cầu.
 
 | Nội dung | Quyết định và lý do |
@@ -34,3 +40,12 @@ Ngày: 26/11/2026. Phạm vi chủ dự án xác nhận: chỉ thu văn bản; k
 | Dữ liệu cũ | raw và audit đã tồn tại trước triển khai; giữ nguyên |
 
 Package PAD được phát hiện không chứng minh action text import được. Candidate Robin và các selector còn cần kiểm chứng Designer/Zalo thật. Không đánh dấu các gate đó PASS.
+
+## Yêu cầu đã chốt ngày 09/12/2026: lịch 2 phút và thu lại có chủ đích
+
+- Agent chạy nền, giữ lịch/checkpoint trong SQLite và gọi PAD qua Run URL. PAD phục vụ một batch hữu hạn, ACK lệnh STOP rồi thoát; mặc định 120 giây. Lượt trùng khi đang bận bị bỏ qua. Một flow dùng chung cho mọi nhóm; không thêm cloud scheduler hay dịch vụ mới.
+- Bật/tắt theo dõi lưu ý định của admin, không yêu cầu PAD đang chạy/nhóm đã xác minh. Mỗi lần đọc vẫn phải xác minh đúng nhóm. Bật lại giữ session và checkpoint, thu bù tin trong thời gian tắt. Thay thế quy tắc cũ tạo baseline mới khi bật lại.
+- Lần đầu tối đa 50 tin, lần sau chỉ nhập phần sau checkpoint, kể cả vượt 50 tin mới. Xóa tin không đặt lại checkpoint và không tự nạp lại lịch sử.
+- Tin trong thùng rác được khôi phục trực tiếp. Tin đã xóa vĩnh viễn có yêu cầu Thu lại từ Zalo theo identity, session riêng, không dịch mốc đang thu tin mới. Quyền đọc lại gắn với request và change ID; không xóa toàn bộ tombstone hay bỏ chống trùng.
+- UI tách số tin hiện có, kết quả khởi tạo, kết quả lượt gần nhất và lịch tiếp theo. Khoảng nghỉ theo lịch là WAITING, bỏ ngưỡng cảnh báo 15 giây cũ.
+- Migration chỉ thêm schema/index/cấu hình; giữ dữ liệu thật, raw/audit, outbox và checkpoint. Cần dán lại Main của flow PAD một lần và kiểm chứng Run URL/PAD/Zalo thật riêng với test mô phỏng.

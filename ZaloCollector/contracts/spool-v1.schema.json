@@ -202,7 +202,8 @@
       "enum": [
         "initial_backfill",
         "poll",
-        "catchup"
+        "catchup",
+        "recovery"
       ],
       "title": "Scan Mode",
       "type": "string"
@@ -222,6 +223,45 @@
     },
     "diagnostics": {
       "$ref": "#/$defs/Diagnostics"
+    },
+    "tracking_session_id": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tracking Session Id"
+    },
+    "config_revision": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Config Revision"
+    },
+    "recovery_request_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recovery Request Id"
     }
   },
   "required": [

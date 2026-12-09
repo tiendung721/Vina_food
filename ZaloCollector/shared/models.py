@@ -53,6 +53,7 @@ class Message(StrictModel):
     content_normalized: str = Field(min_length=1, max_length=32768)
     has_quote: bool | None = None
     has_media: bool | None = None
+    recovery_request_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}$')
 
     @field_validator("content_raw")
     @classmethod
@@ -116,10 +117,13 @@ class Snapshot(StrictModel):
     group_id: str = Field(min_length=1, max_length=100)
     group_name: str = Field(min_length=1, max_length=300)
     group_verified: bool
-    scan_mode: Literal["initial_backfill", "poll", "catchup"]
+    scan_mode: Literal["initial_backfill", "poll", "catchup", "recovery"]
     collected_at: datetime
     messages: list[Any] = Field(max_length=500)
     diagnostics: Diagnostics
+    tracking_session_id: str | None = Field(default=None, max_length=100)
+    config_revision: int | None = Field(default=None, ge=1)
+    recovery_request_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}$')
 
     @field_validator("collected_at")
     @classmethod
@@ -180,7 +184,7 @@ def payload_from_raw(snapshot: Snapshot, raw: Any) -> Message:
         sent_at_candidate=sent, timestamp_source=source if sent else "unknown",
         display_time=item.display_time, collected_at=snapshot.collected_at,
         content_raw=item.content_raw, content_normalized=normalize(item.content_raw),
-        has_quote=item.has_quote, has_media=item.has_media,
+        has_quote=item.has_quote, has_media=item.has_media, recovery_request_id=snapshot.recovery_request_id,
     )
 
 def compatible(existing: dict, incoming: dict) -> str | None:

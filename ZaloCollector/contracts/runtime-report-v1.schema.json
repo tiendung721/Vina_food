@@ -1,0 +1,355 @@
+{
+  "$defs": {
+    "GroupStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tracking_session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tracking Session Id"
+        },
+        "verification_request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verification Request Id"
+        },
+        "state": {
+          "enum": [
+            "PENDING",
+            "VERIFYING",
+            "VERIFIED",
+            "STARTING",
+            "BACKFILLING",
+            "TRACKING",
+            "WAITING",
+            "PAUSED",
+            "ERROR"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "verified": {
+          "default": false,
+          "title": "Verified",
+          "type": "boolean"
+        },
+        "observed_row_id": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "pattern": "^group-item-\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Row Id"
+        },
+        "effective_started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective Started At"
+        },
+        "last_scan_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Scan At"
+        },
+        "last_error_code": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[A-Z0-9_]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Error Code"
+        },
+        "possible_gap": {
+          "default": false,
+          "title": "Possible Gap",
+          "type": "boolean"
+        },
+        "lag_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lag Seconds"
+        },
+        "outbox_pending": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Outbox Pending",
+          "type": "integer"
+        },
+        "oldest_pending_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oldest Pending Seconds"
+        },
+        "initial_history_count": {
+          "anyOf": [
+            {
+              "maximum": 50,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Initial History Count"
+        },
+        "initial_history_target": {
+          "default": 50,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Initial History Target",
+          "type": "integer"
+        },
+        "initial_history_reason": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Initial History Reason"
+        },
+        "next_run_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Run At"
+        },
+        "last_run_new_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Last Run New Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "group_id",
+        "revision",
+        "state"
+      ],
+      "title": "GroupStatus",
+      "type": "object"
+    },
+    "RecoveryStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "QUEUED",
+            "RUNNING",
+            "SCANNED",
+            "ERROR"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "found_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Found Ids",
+          "type": "array"
+        },
+        "last_error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Error Code"
+        }
+      },
+      "required": [
+        "request_id",
+        "state"
+      ],
+      "title": "RecoveryStatus",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "collector_id": {
+      "title": "Collector Id",
+      "type": "string"
+    },
+    "config_revision": {
+      "title": "Config Revision",
+      "type": "string"
+    },
+    "pad_state": {
+      "enum": [
+        "RUNNING",
+        "WAITING",
+        "STALE",
+        "NOT_STARTED",
+        "STOPPED",
+        "ERROR"
+      ],
+      "title": "Pad State",
+      "type": "string"
+    },
+    "last_pad_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Pad At"
+    },
+    "groups": {
+      "items": {
+        "$ref": "#/$defs/GroupStatus"
+      },
+      "maxItems": 500,
+      "title": "Groups",
+      "type": "array"
+    },
+    "recoveries": {
+      "items": {
+        "$ref": "#/$defs/RecoveryStatus"
+      },
+      "maxItems": 200,
+      "title": "Recoveries",
+      "type": "array"
+    },
+    "next_run_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next Run At"
+    },
+    "schedule_seconds": {
+      "default": 120,
+      "minimum": 1,
+      "title": "Schedule Seconds",
+      "type": "integer"
+    },
+    "launcher_error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Launcher Error"
+    }
+  },
+  "required": [
+    "collector_id",
+    "config_revision",
+    "pad_state"
+  ],
+  "title": "RuntimeReport",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

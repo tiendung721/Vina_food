@@ -7,6 +7,7 @@ export interface ZaloMessage {
 }
 export interface Collector {
  id:string;collector_id:string;status:string;last_heartbeat_at?:string;
+ runtime?:{pad_state:string;last_pad_at?:string;last_scan_at?:string;reported_at?:string;next_run_at?:string;schedule_seconds?:number;launcher_error?:string};tracking_group_count?:number;
  heartbeat?:{pad_state:string;last_scan_at:string|null;outbox_pending:number;outbox_dead_letter:number;
  diagnostic_count:number;possible_gap:boolean;last_error_code:string|null;group_verified:boolean};
 }

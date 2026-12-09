@@ -95,3 +95,62 @@ Kiểm tra: 34 pytest unit/contract PASS; 11 integration HTTP/Mongo PASS; 18 DOM
 Đã backup SQLite trước khi phục hồi thời gian từ archive. 122 archive được kiểm tra, không có file thiếu/không hợp lệ; 42 tin được phục hồi giờ quan sát mới hơn và được API ACK. Đối chiếu metadata MongoDB trước/sau xác nhận giờ thu/nhận lần đầu của toàn bộ 116 bản ghi có sẵn không thay đổi. Không dùng thời điểm bảo trì để giả lập giờ quét.
 
 API và web đã rebuild/restart trên Docker local; Agent Windows đã được khởi động lại bằng mã mới. Không thay đổi logic chạy liên tục của flow PAD trong thay đổi này.
+
+## Bộ PAD dùng chung nhiều nhóm — 08/12/2026
+
+Đã bổ sung quản trị nhóm động, config/report theo Collector, session bật/tắt, Agent điều phối và một flow PAD vận chuyển dùng chung. Không build flow theo từng nhóm. Hướng dẫn cài/chuyển đổi: [MULTI_GROUP_PAD.md](MULTI_GROUP_PAD.md).
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Python unit/contract và integration mới | 53 PASS, gồm 7 integration API/Mongo riêng biệt |
+| Bộ integration cũ ghi vào demo | 11 SKIP; không chạy vào database có hội thoại thật |
+| JavaScript DOM/driver | 24 PASS |
+| Browser admin thêm/xác minh/bật/tắt nhóm, trạng thái lỗi/chậm | 2 PASS, API giả lập, Chrome headless tại 4174 |
+| Frontend production build | PASS |
+| Docker build API và web | PASS |
+| PAD LangParser cho flow chung | PASS, 24 statement, 0 lỗi cú pháp |
+| PAD Designer/Zalo thật và độ trễ 10–15 giây | Chưa nghiệm thu |
+
+Integration mới dùng database ngẫu nhiên `vinafood_managed_test_<uuid>` rồi dọn đúng database đó. Có kiểm tra Agent chạy vòng lặp thực với PAD giả lập: tự lấy cấu hình, giao công việc, bỏ baseline, nhận tin mới, lưu SQLite và ACK vào MongoDB. Không gửi dữ liệu giả lập lên database demo. Unit tests gồm thu bù hơn 50 tin, restart, pause giữ backlog, loại kết quả cũ, timeout theo nhóm và cấu hình 550 nhóm chia report thành nhiều request.
+
+Driver tests kiểm tra ghim nhóm trùng tên, proof sau khi click thực thi, cache job để không click lại, gợi ý hoạt động không xuất preview, vô hiệu proof khi có thao tác người dùng và từ chối thứ tự DOM đảo ngược. Kiểm thử này không chứng minh selector/DOM thật của danh sách hội thoại hoặc nhóm trống đã được xác minh cho bộ mới.
+
+Chỉ build image và tạo file `data/exports/pad_managed/Zalo_Multi_Group_Common.robin.txt`; chưa khởi động API/web mới để áp migration vào database demo, chưa sửa bản flow đã lưu trong PAD, chưa chạy Agent managed trên dữ liệu thật. raw/audit/archive và dữ liệu demo được giữ nguyên. Cần thực hiện quy trình chuyển đổi trong hướng dẫn trước khi chạy bộ mới.
+
+Các cảnh báo không chặn build: Starlette TestClient báo deprecation HTTPX; Vite báo kích thước bundle. Không đổi dependencies trong thay đổi này.
+
+### Cập nhật triển khai local 08/12/2026
+
+Theo yêu cầu chạy `docker compose up -d --build api web`, đã sao lưu và kiểm chứng restore trước khi cập nhật. Backup: `data/backups/vinafood_20261208T073508Z_004db65b.archive.gz`; 133 tin, 1 nhóm, 1 Collector và 1 admin. API/web mới đã được khởi động, Mongo/API/web đều healthy; `/health/ready` và `/` trả 200, OpenAPI có API thêm nhóm và cấu hình runtime. Sau migration vẫn có 133 tin và 1 nhóm; nhóm đã có trường quản trị managed. Chưa thay flow trong PAD hoặc nghiệm thu Zalo thật.
+
+### Quy tắc lấy lịch sử lần đầu — 08/12/2026
+
+Theo yêu cầu mới, nhóm chưa có dữ liệu/biên nhận được gom tối đa 50 tin văn bản gần nhất trước khi polling. Có `BACKFILLING`, số tin thực tế và lý do dừng. Mốc cuối được cố định từ lượt đầu để thu được tin mới đến trong khi đang đọc lịch sử. Biên nhận hoàn tất và publication/checkpoint được lưu bền vững, tránh khởi tạo lại sau restart hoặc pause; sau xóa toàn bộ cả biên nhận thì có thể khởi tạo lại. Nhóm đã có dữ liệu giữ checkpoint và không tự bù lên 50.
+
+Kiểm tra: **64 Python PASS** (gồm 7 integration với Mongo riêng biệt), 11 integration cũ SKIP; **24 JavaScript PASS**; **3 browser PASS**. Các ca mới gồm gộp trang chồng nhau và chọn đúng 50 tin mới nhất, nhóm ít tin, restart giữa lượt đầu, tin đến sau mốc trong khi cuộn, hết giới hạn, trang chỉ có media, dữ liệu có sẵn trên server/local, nâng cấp nhóm trống từ quy tắc cũ và đặt lại sau purge toàn bộ. Browser kiểm tra nhãn tải lịch sử và hiển thị số thực tế khi dưới 50. Docker API/web build và khởi động thành công, các service healthy.
+
+Đã khởi động lại Agent bằng mã mới; giữ nguyên dữ liệu demo hiện có (1 tin ở một nhóm, nhóm còn lại 0 tin). Trước cập nhật, PAD đang dừng nên không tự bấm Run. Flow PAD chung không đổi cấu trúc, không cần dán lại. Lượt cuộn lấy 50 tin bằng bản mới trên Zalo thật vẫn cần kiểm chứng khi người vận hành chạy flow và bật nhóm trống.
+
+### Thùng rác và xóa có chọn lọc — 08/12/2026
+
+Đã thêm Xem tin nhắn theo nhóm, xóa nhóm giữ tin, xóa từng/nhiều tin, hai tab thùng rác, khôi phục và xóa vĩnh viễn. Khôi phục nhóm luôn tắt theo dõi. Danh sách, chi tiết, xuất, thống kê và biểu đồ loại tin trong thùng rác; bộ lọc vẫn có nhóm đã xóa còn tin.
+
+Kiểm tra: **75 Python PASS**, gồm **11 integration API/Mongo dùng database tạm**; **11 integration cũ SKIP** để không ghi vào demo. **26 JavaScript PASS**, **5 browser PASS**, frontend production build PASS. Sau lượt đầy đủ, bổ sung kiểm tra migration nguồn cho tin cũ và receipt đến muộn sau restore: 11 integration chạy lại PASS, rồi 4 ca thùng rác/receipt chạy lại PASS sau gia cố revision chống ghi đảo thứ tự.
+
+Các ca xóa mới kiểm tra: soft delete/restore/hard delete, Mongo không còn tài liệu nội dung sau purge, giữ tin/nhóm khác cùng alias, không tái nhập từ UUID mới hay nhóm thêm lại, seed không hồi sinh nhóm đã purge, CSRF/phạm vi token, phân trang/version và ACK, giữ biên nhận khởi tạo 50 tin, lọc body trước khi trả PAD nhưng giữ frontier, cache JS theo phiên bản, SQLite/outbox/aliases/archive/JSONL/backup SQLite được dọn chọn lọc, replay spool không hồi sinh nội dung, phục hồi hash ledger và báo chờ khi còn backup nhị phân.
+
+API/web đã rebuild và chạy trên Docker local; Mongo/API/web healthy, `/` và `/health/ready` trả 200. Agent Windows đã restart và nhận receipt version `0`; SQLite integrity `ok`. Kiểm tra API quản trị bằng phiên riêng xác nhận 2 nhóm, 51 tin, hai thùng rác trống, pending cleanup 0. Hash các ID, nội dung và thời gian trước/sau rollout bằng nhau. Chỉ bổ sung metadata nguồn còn thiếu ở bản ghi cũ; không test xóa dữ liệu thật.
+
+PAD trước rollout đang dừng (Run bật, Stop tắt) và được giữ dừng. Không thay cấu trúc flow chung. Browser kiểm tra thao tác bằng API giả lập; chưa nghiệm thu lại PAD/Zalo thật cho tính năng xóa. Phạm vi dọn và giới hạn backup/bản xuất bên ngoài: [TRASH.md](TRASH.md).
+
+### Chạy theo lịch và thu lại tin riêng — 09/12/2026
+
+Agent đã có scheduler bền vững 120 giây, Run URL launcher và batch có điểm kết thúc/ACK STOP. Flow sinh mới mang batch ID để chặn flow đến muộn, không còn vòng lặp thường trực giữa các lượt. Công tắc luôn cho phép bật/tắt, session/checkpoint được giữ qua pause/resume. Lượt định kỳ chỉ nhận tin sau checkpoint; xóa một phần hoặc toàn bộ không tự khởi tạo lại 50 tin. Thêm UI/API yêu cầu thu lại theo identity cho tin đã purge; khôi phục trực tiếp từ thùng rác giữ nguyên.
+
+Kiểm tra: **85 Python PASS**, trong đó **13 API/Mongo integration dùng database tạm**; **11 integration legacy SKIP** để tránh chạy vào demo. **26 JavaScript PASS**, **6 browser PASS**, frontend production build PASS. Flow mới qua parser PAD bản cài trên máy: **26 statements, 0 syntax errors**. Docker API/web build PASS.
+
+Các ca mới kiểm tra 50 → thêm 3 → thêm 2 theo đúng mốc 120 giây bằng đồng hồ giả lập; PAD dừng giữa lượt, không launch trùng, trạng thái chờ không bị cảnh báo 15 giây; bật/tắt chưa xác minh; giữ checkpoint qua restart; xóa 3 tin không tự lấp lại; recovery session không dịch mốc live; tìm tin cũ hơn 50 tin gần nhất và báo thiếu; giới hạn request/identity; ACK ingest, chuyển phiên bản receipt khi nhập lại; xóa lần nữa làm quyền cũ mất hiệu lực và vẫn thu lại được bằng yêu cầu mới. Ca tích hợp cuối mô phỏng PAD qua giao thức job/file, xử lý SQLite/outbox và ingest Mongo thật, không đọc Zalo thật.
+
+Mongo kiểm thử chạy trong container tạm với tmpfs, port loopback 27019, URI riêng qua `VINAFOOD_TEST_MONGO_URI`; mỗi test tạo/xóa database tên ngẫu nhiên. Không khởi động lại các container demo đã dừng, không chạy Agent thật và không sửa DB/checkpoint hội thoại thật. Chỉ bổ sung cấu hình local mặc định 120 giây và sinh file flow để dán.
+
+**Chưa nghiệm thu trên PAD Designer/Zalo thật:** thay Main của flow một lần, bảo đảm Run URL không cần xác nhận và kiểm tra tự chạy/dừng qua hai chu kỳ thật. Parser PASS không chứng minh import/action/runtime PASS. File đã chuẩn bị: `data/exports/pad_managed/Zalo_Multi_Group_Common.robin.txt`; hướng dẫn tại [MULTI_GROUP_PAD.md](MULTI_GROUP_PAD.md).

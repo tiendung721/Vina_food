@@ -2,12 +2,14 @@
 import json
 import re
 import time
+from datetime import timezone
 from pathlib import Path
 from uuid import uuid4
 from shared.models import RawMessage, Snapshot, group_name, iso
 from shared.runtime import RuntimeConfig, RuntimeReport, GroupStatus, PadJob
 from .runtime_io import atomic_json, atomic_text
 from .deletions import browser_blocks, blocked
+from .scheduled import ScheduledRuns
 
 IDLE = 'function ExecuteScript() { return JSON.stringify({job_id:""}); }\n'
 
@@ -16,7 +18,7 @@ def identity(item):
     return 'qid:' + item['qid'] if item.get('qid') else 'frame:' + item['frame_id'] if item.get('frame_id') else None
 
 
-class Runtime:
+class Runtime(ScheduledRuns):
     def __init__(self, db, config):
         self.db, self.config = db, config
         self.folder = config.root / 'data/pad_runtime'
@@ -59,12 +61,16 @@ class Runtime:
                 if spec['tracking_enabled'] and not spec['tracking_session_id']:
                     raise ValueError('TRACKING_SESSION_REQUIRED')
                 old, state = previous.get(gid, ({},{}))
-                reset = (not state or any(old.get(k)!=spec.get(k) for k in
-                    ('tracking_session_id','verification_request_id','zalo_group_name','expected_row_id')))
+                identity_changed=old.get('zalo_group_name')!=spec.get('zalo_group_name') or (
+                    old.get('expected_row_id')!=spec.get('expected_row_id') and spec.get('expected_row_id')!=state.get('observed_row_id'))
+                reset = not state or identity_changed
                 if reset:
                     state = {'phase':'SEARCH','state':'PENDING','verified':False,'next_due':0,
                              'anchor':None,'baseline':False,'possible_gap':False,'last_completed':0}
                     self.db.execute('DELETE FROM runtime_buffer WHERE group_id=?', (gid,))
+                elif spec.get('tracking_session_id') and old.get('tracking_session_id')!=spec['tracking_session_id']:
+                    self.db.execute('UPDATE runtime_buffer SET session_id=? WHERE group_id=?',
+                        (spec['tracking_session_id'],gid))
                 if 'initial_history' not in state:
                     receipt=self.meta('history_initialized:'+gid)
                     has_local_data=self.db.execute('SELECT 1 FROM messages WHERE group_id=? LIMIT 1',(gid,)).fetchone() is not None
@@ -80,21 +86,27 @@ class Runtime:
                         state.update(baseline=False,phase='SEARCH',state='STARTING',visit_done=True,next_due=0)
                         self.db.execute('DELETE FROM runtime_buffer WHERE group_id=?',(gid,))
                         policy_reset_ids.add(gid)
+                if old.get('verification_request_id')!=spec.get('verification_request_id'):
+                    state['verification_done']=None
                 if not spec['tracking_enabled'] and old.get('tracking_enabled'):
-                    state['phase'] = 'IDLE'; state['state'] = 'VERIFIED' if state.get('verified') else 'PAUSED'
+                    state.update(phase='IDLE',state='PAUSED',run_finished=True)
                 elif not spec['tracking_enabled'] and not spec.get('verification_request_id'):
                     state.update(phase='IDLE',state='PAUSED')
                 elif spec['tracking_enabled'] and not old.get('tracking_enabled'):
-                    state.update(phase='SEARCH',state='STARTING',next_due=0)
+                    state.update(phase='SEARCH',state='WAITING',next_due=0)
                 if not spec['tracking_enabled'] and state.get('verified') and state['state'] in ('STARTING','BACKFILLING','TRACKING'):
                     state.update(phase='IDLE',state='VERIFIED')
                 self.save(spec,state)
             for gid in previous.keys()-current_ids:
                 self.db.execute('DELETE FROM runtime_groups WHERE group_id=?',(gid,))
                 self.db.execute('DELETE FROM runtime_buffer WHERE group_id=?',(gid,))
+            self.apply_recoveries(cfg.recoveries)
             self.set_meta('config_revision',cfg.revision)
             pending = self.meta('pending')
-            if pending and pending.get('group_id'):
+            if pending and pending.get('recovery_request_id'):
+                row=self.db.execute('SELECT state_json FROM runtime_recoveries WHERE request_id=?',(pending['recovery_request_id'],)).fetchone()
+                if not row or json.loads(row[0])['state'] not in ('QUEUED','RUNNING'):self.set_meta('pending',None)
+            elif pending and pending.get('group_id'):
                 current = next((s for s,_ in self.rows() if s['group_id']==pending['group_id']),None)
                 if not current or current['revision'] != pending['revision'] or pending['group_id'] in policy_reset_ids:
                     self.set_meta('pending',None)
@@ -105,24 +117,33 @@ class Runtime:
 
     def publish_command(self):
         job = self.meta('pending')
+        batch=self.meta('batch') or {}
         if not job:
-            atomic_text(self.folder/'current.js',IDLE); return
+            if batch.get('state')=='RUNNING':
+                atomic_text(self.folder/'current.js',IDLE);return
+            atomic_text(self.folder/'current.js','function ExecuteScript() { return JSON.stringify({job_id:"STOP",batch_id:typeof padBatchId!=="undefined"?padBatchId:'+json.dumps(batch.get('batch_id',''))+'}); }\n'); return
         job['deletion_version']=self.meta('deletions_version','')
-        if job['operation']=='scan':job['config']['blocked_identities']=browser_blocks(self.db,job['group_id'])
+        if job['operation']=='scan':job['config']['blocked_identities']=browser_blocks(self.db,job['group_id'],job.get('recovery_request_id'))
         context = json.dumps(job,ensure_ascii=True)
         selectors = json.dumps(self.selectors,ensure_ascii=True)
-        text = ('function ExecuteScript() {\n'+self.source+'\nconst job='+context+';\n'
+        guard=('if(typeof padBatchId==="undefined")return JSON.stringify({job_id:'+json.dumps(job['job_id'])+',data:{ok:false,code:"PAD_FLOW_UPDATE_REQUIRED"}});\n'
+            +'if(padBatchId!=='+json.dumps(batch.get('batch_id',''))+')return JSON.stringify({job_id:"STOP",batch_id:padBatchId});\n')
+        text = ('function ExecuteScript() {\n'+guard+self.source+'\nconst job='+context+';\n'
                 'const result=runManagedJob(document,window,job,'+selectors+');\n'
-                'return JSON.stringify({job_id:job.job_id,data:result});\n}\n')
+                'return JSON.stringify({job_id:job.job_id,recovery_request_id:job.recovery_request_id,data:result});\n}\n')
         atomic_text(self.folder/'current.js',text)
 
     def fail(self, state, code, now):
-        state.update(state='ERROR',last_error_code=code,next_due=now+5,phase='SEARCH',tries=0)
-        state['last_completed'] = now
+        state.update(state='ERROR',last_error_code=code,next_due=now+self.config.schedule_seconds,phase='SEARCH',tries=0,run_finished=True,visit_done=True)
 
     def accept(self, response, now=None):
         now = time.time() if now is None else now
         if not isinstance(response,dict): raise ValueError('INVALID_PAD_RESULT')
+        if response.get('job_id')=='STOP':
+            batch=self.meta('batch')
+            if batch and response.get('batch_id')==batch['batch_id'] and batch['state']=='CLOSING':
+                self.set_meta('batch',None);self.set_meta('pending',None);self.publish_command();return True
+            return False
         job = self.meta('pending')
         if not job or response.get('job_id') != job['job_id'] or now>job['deadline']:
             return False
@@ -133,7 +154,15 @@ class Runtime:
         try:
             self.set_meta('pending',None)
             self.last_pad_at = iso(); self.set_meta('last_pad_at',self.last_pad_at)
-            if job['operation']=='watch':
+            batch=self.meta('batch')
+            if batch:
+                batch['pad_started']=True;self.set_meta('batch',batch);self.set_meta('launcher_error',None)
+            if job.get('recovery_request_id'):
+                row=self.db.execute('SELECT * FROM runtime_recoveries WHERE request_id=?',(job['recovery_request_id'],)).fetchone()
+                if row:
+                    spec,state=json.loads(row['spec_json']),json.loads(row['state_json'])
+                    self.advance_recovery(spec,state,job,data,now);self.save_recovery(spec,state)
+            elif job['operation']=='watch':
                 changes = set(data.get('changed_group_ids',[])) if data.get('ok') else set()
                 for spec,state in self.rows():
                     if spec['tracking_enabled'] and spec['group_id'] in changes and state['state']!='ERROR':
@@ -145,6 +174,12 @@ class Runtime:
                     spec,state = json.loads(row['spec_json']),json.loads(row['state_json'])
                     if spec['revision']==job['revision'] and spec.get('tracking_session_id')==job.get('tracking_session_id'):
                         self.advance(spec,state,job,data,now)
+                        if state['phase']=='IDLE' or (state.get('baseline') and state.get('visit_done') and state['phase']=='SEARCH' and not state.get('catchup')):
+                            state['run_finished']=True
+                            state['last_run_new_count']=state.get('run_new_count',0)
+                            if spec['tracking_enabled'] and state['state']!='ERROR':state['state']='WAITING'
+                        if state.get('run_finished') and not spec['tracking_enabled'] and state['state']!='ERROR':
+                            state['verification_done']=spec.get('verification_request_id')
                         self.save(spec,state)
             self.db.commit()
         except BaseException:
@@ -176,7 +211,13 @@ class Runtime:
                 self.fail(state,'GROUP_UNVERIFIED',now); return
             if spec.get('expected_row_id') and row_id!=spec['expected_row_id']:
                 self.fail(state,'GROUP_UNVERIFIED',now); return
-            state.update(verified=True,observed_row_id=row_id,tries=0)
+            if any(other['group_id']!=spec['group_id'] and (
+                    other.get('expected_row_id')==row_id or other_state.get('observed_row_id')==row_id)
+                    for other,other_state in self.rows()):
+                self.fail(state,'GROUP_ALREADY_REGISTERED',now);return
+            state.update(verified=True,observed_row_id=row_id,tries=0,verification_done=spec.get('verification_request_id'))
+            if not spec.get('tracking_session_id') and spec['tracking_enabled']:
+                self.fail(state,'TRACKING_SESSION_REQUIRED',now);return
             if not spec['tracking_enabled']:
                 state.update(phase='IDLE',state='VERIFIED',last_completed=now)
             else:
@@ -210,6 +251,9 @@ class Runtime:
             group_id=spec['group_id'],group_name=data['group_name'],group_verified=True,scan_mode='poll',
             collected_at=observed,messages=raws,diagnostics=data['diagnostics']))
         state['last_read_at']=observed
+        if state['baseline']:
+            self.db.execute('INSERT OR IGNORE INTO runtime_sessions(session_id,group_id,group_name,started_at,source_key) VALUES(?,?,?,?,?)',
+                (spec['tracking_session_id'],spec['group_id'],spec['zalo_group_name'],observed,spec.get('source_key')))
         if not state['baseline']:
             if not state.get('history_started'):
                 if not ((data['diagnostics']['frame_count']>0 and ids and data.get('boundary_complete')) or
@@ -329,7 +373,7 @@ class Runtime:
         self.flush(spec,state,scan_mode='initial_backfill')
         self.set_meta('history_initialized:'+spec['group_id'],
                       {'count':count,'reason':reason,'completed_at':data['collected_at']})
-        state.update(baseline=True,anchor=state['history_frontier'],state='TRACKING',phase='SEARCH',
+        state.update(baseline=True,initial_history=False,anchor=state['history_frontier'],state='TRACKING',phase='SEARCH',
                      initial_history_count=count,initial_history_reason=reason,last_scan_at=data['collected_at'],
                      last_completed=now,next_due=now,visit_done=True,scrolls=0,catchup=False,resume_cursor=None)
         for key in ('history_keys','history_previous_ids','history_restoring','history_seek_oldest','history_unchanged','history_at_top'):
@@ -353,6 +397,7 @@ class Runtime:
                                  'possible_gap':bool(state.get('possible_gap')) if scan_mode=='initial_backfill' else False})
                 fid=f'{self.config.collector_id}:{run}:1'
                 self.db.execute('INSERT INTO runtime_exports VALUES(?,?)',(fid,snap.model_dump_json()))
+        state['run_new_count']=state.get('run_new_count',0)+len(rows)
         self.db.execute('DELETE FROM runtime_buffer WHERE group_id=? AND session_id=?',(spec['group_id'],spec['tracking_session_id']))
 
     def export_spool(self):
@@ -384,7 +429,12 @@ class Runtime:
                 if pending: pending['deadline']=0; self.set_meta('pending',pending)
         pending=self.meta('pending')
         if pending and now>=pending['deadline']:
-            if pending.get('group_id'):
+            if pending.get('recovery_request_id'):
+                row=self.db.execute('SELECT * FROM runtime_recoveries WHERE request_id=?',(pending['recovery_request_id'],)).fetchone()
+                if row:
+                    spec,state=json.loads(row['spec_json']),json.loads(row['state_json'])
+                    state.update(state='ERROR',last_error_code='PAD_JOB_TIMEOUT');self.save_recovery(spec,state)
+            elif pending.get('group_id'):
                 row=self.db.execute('SELECT * FROM runtime_groups WHERE group_id=?',(pending['group_id'],)).fetchone()
                 if row:
                     spec,state=json.loads(row['spec_json']),json.loads(row['state_json'])
@@ -392,39 +442,20 @@ class Runtime:
             self.set_meta('pending',None); self.publish_command(); pending=None
         self.export_spool()
         if pending: return
-        rows=self.rows()
-        active=[(s,st) for s,st in rows if s['tracking_enabled'] or
-                (s.get('verification_request_id') and st['phase']!='IDLE')]
-        if now-self.last_watch>=2:
-            self.last_watch=now
-            job={'operation':'watch','groups':[s for s,_ in active]}
-        else:
-            current=self.meta('active_group')
-            continuing=next(((s,st) for s,st in active if s['group_id']==current and
-                             not st.get('visit_done') and st['state']!='ERROR' and st['phase']!='IDLE'),None)
-            if continuing and continuing[1].get('next_due',0)>now: return
-            ready=[continuing] if continuing else [(s,st) for s,st in active if st.get('next_due',0)<=now]
-            if not ready: return
-            # Keep navigation + reading in one visit; interleaving these phases would read the wrong tab.
-            spec,state=min(ready,key=lambda pair:pair[1].get('last_served',0))
-            if not continuing: state.update(last_served=now,visit_done=False)
-            self.set_meta('active_group',spec['group_id']); self.save(spec,state)
-            operation={'SEARCH':'navigate','VALIDATE':'validate','BOTTOM':'bottom','SCAN':'scan','UP':'up'}[state['phase']]
-            job={'operation':operation,'group_id':spec['group_id'],'revision':spec['revision'],
-                 'tracking_session_id':spec.get('tracking_session_id'),
-                 'verification_request_id':spec.get('verification_request_id'),
-                 'config':{'group_id':spec['group_id'],'group_name':spec['zalo_group_name'],
-                           'expected_row_id':spec.get('expected_row_id') or state.get('observed_row_id')}}
-        job.update(job_id=str(uuid4()),deadline=now+self.config.pad_job_timeout_seconds)
-        job=PadJob.model_validate(job).model_dump(mode='json',exclude_none=True)
-        self.set_meta('pending',job); self.publish_command()
+        self.db.execute('BEGIN IMMEDIATE')
+        try:
+            self.schedule(now);self.db.commit()
+        except BaseException:
+            self.db.rollback();raise
 
     def report(self, now=None):
         now=time.time() if now is None else now
         from datetime import datetime
-        pad_age=now-datetime.fromisoformat(self.last_pad_at.replace('Z','+00:00')).timestamp() if self.last_pad_at else None
-        pad_state='STOPPED' if not self.running else 'NOT_STARTED' if pad_age is None else 'RUNNING' if -5<=pad_age<5 else 'STALE'
-        if pad_state=='RUNNING' and self.meta('watch_error'): pad_state='ERROR'
+        batch=self.meta('batch')
+        pad_state='STOPPED' if not self.running else 'WAITING' if not batch else 'RUNNING'
+        if self.meta('launcher_error'):pad_state='ERROR'
+        next_run=self.meta('next_run_at')
+        next_at=iso(datetime.fromtimestamp(next_run,timezone.utc)) if next_run else None
         reports=[]
         pending={row['group_id']:row for row in self.db.execute("""SELECT m.group_id,count(*) AS count,
             min(coalesce(json_extract(m.payload_json,'$.last_collected_at'),json_extract(m.payload_json,'$.collected_at'))) AS oldest
@@ -441,12 +472,20 @@ class Runtime:
                 last_error_code=state.get('last_error_code'),possible_gap=state.get('possible_gap',False),lag_seconds=lag,
                 outbox_pending=queued['count'] if queued else 0,oldest_pending_seconds=queue_age,
                 initial_history_count=state.get('initial_history_count'),initial_history_target=self.config.history_target,
-                initial_history_reason=state.get('initial_history_reason')))
+                initial_history_reason=state.get('initial_history_reason'),next_run_at=next_at if spec['tracking_enabled'] else None,
+                last_run_new_count=state.get('last_run_new_count',0)))
         # Report batches avoid imposing a group count limit through request size.
         return [RuntimeReport(collector_id=self.config.collector_id,config_revision=self.meta('config_revision',''),
-            pad_state=pad_state,last_pad_at=self.last_pad_at,groups=reports[i:i+200]).model_dump(mode='json')
-            for i in range(0,max(1,len(reports)),200)]
+            pad_state=pad_state,last_pad_at=self.last_pad_at,groups=reports[i:i+200],next_run_at=next_at,
+            schedule_seconds=self.config.schedule_seconds,launcher_error=self.meta('launcher_error'),
+            recoveries=[dict(request_id=s['request_id'],state=st['state'],found_ids=st.get('found_ids',[]),
+                last_error_code=st.get('last_error_code')) for s,st in self.recovery_rows()][i:i+200]).model_dump(mode='json')
+            for i in range(0,max(1,len(reports),len(self.recovery_rows())),200)]
 
     def stop(self):
         self.running=False
-        atomic_text(self.folder/'current.js','function ExecuteScript() { return JSON.stringify({job_id:"STOP"}); }\n')
+        self.set_meta('pending',None)
+        batch=self.meta('batch')
+        if batch:
+            batch.update(state='CLOSING',closed_at=time.time());self.set_meta('batch',batch)
+        self.publish_command()

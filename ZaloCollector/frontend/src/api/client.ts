@@ -4,7 +4,14 @@ const messages: Record<string,string> = {
  AUTH_REQUIRED:'Phiên đăng nhập đã hết hạn.', INVALID_CREDENTIALS:'Tên đăng nhập hoặc mật khẩu không đúng.',
  RATE_LIMITED:'Bạn thao tác quá nhanh. Vui lòng thử lại sau.', DATABASE_UNAVAILABLE:'Database tạm thời chưa sẵn sàng.',
  CURRENT_PASSWORD_INVALID:'Mật khẩu hiện tại không đúng.', CSRF_REQUIRED:'Phiên làm việc không hợp lệ. Hãy đăng nhập lại.',
- INVALID_SCHEMA:'Dữ liệu chưa đúng định dạng.', INVALID_DATE_RANGE:'Ngày kết thúc phải sau ngày bắt đầu.'
+ INVALID_SCHEMA:'Dữ liệu chưa đúng định dạng.', INVALID_DATE_RANGE:'Ngày kết thúc phải sau ngày bắt đầu.',
+ VERIFY_GROUP_FIRST:'Hãy kiểm tra và xác minh nhóm trước khi bật theo dõi.',
+ PAUSE_BEFORE_EDIT:'Hãy tạm dừng theo dõi trước khi sửa thông tin nhóm.',
+ PAUSE_BEFORE_VERIFY:'Hãy tạm dừng theo dõi trước khi kiểm tra lại nhóm.',
+ CONFIG_CHANGED_RETRY:'Cấu hình vừa thay đổi. Hãy làm mới và thử lại.',COLLECTOR_NOT_FOUND:'Máy thu không tồn tại hoặc đang bị vô hiệu hóa.',
+ GROUP_ALREADY_REGISTERED:'Nhóm Zalo này đã được đăng ký cho máy thu. Hãy sử dụng cấu hình nhóm đã có.',
+ RECOVERY_ALREADY_PENDING:'Nhóm đang có yêu cầu thu lại. Hãy chờ yêu cầu hiện tại hoàn tất.',
+ RECOVERY_SELECTION_CHANGED:'Danh sách tin đã thay đổi. Hãy làm mới và chọn lại.'
 };
 export async function api<T=any>(path:string, options:RequestInit = {}):Promise<T> {
  const headers = new Headers(options.headers);

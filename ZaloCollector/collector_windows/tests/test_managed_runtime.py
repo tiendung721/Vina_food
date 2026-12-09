@@ -35,6 +35,10 @@ def state(runtime, gid='one'):
 
 def dispatch(runtime, now):
     runtime.tick(now)
+    batch=runtime.meta('batch')
+    if batch and batch['state']=='CLOSING':
+        runtime.accept({'job_id':'STOP','batch_id':batch['batch_id']},now)
+        runtime.tick(now)
     job=runtime.meta('pending')
     if job and job['operation']=='watch':
         runtime.accept({'job_id':job['job_id'],'data':dict(ok=True,code='WATCH_OK',changed_group_ids=[])},now)
@@ -48,17 +52,21 @@ def respond(runtime, job, data, now):
 
 def establish(runtime, group, ids=(1,2,3), now=100):
     # Exercise the actual file/job protocol, not just phase helpers.
+    scanned=False
     for _ in range(40):
         job=dispatch(runtime,now)
+        if not job and not runtime.meta('batch'):
+            now=max(now,runtime.meta('next_run_at',now));job=dispatch(runtime,now)
         if job:
             op=job['operation']
             if op=='navigate': data=dict(ok=True,code='GROUP_CLICKED')
             elif op=='validate': data=dict(ok=True,code='GROUP_VERIFIED',observed_row_id=group['expected_row_id'])
             elif op in ('bottom','up'): data=dict(ok=True,code='SCROLLED',at_top=True)
-            elif op=='scan': data=scan_data(group,ids)
+            elif op=='scan':
+                data=scan_data(group,ids);scanned=True
             else: raise AssertionError(op)
             respond(runtime,job,data,now)
-        if state(runtime,group['group_id']).get('baseline'): return now
+        if scanned and state(runtime,group['group_id']).get('baseline'): return now
         now+=.6
     raise AssertionError('baseline not established')
 
@@ -96,10 +104,11 @@ def test_queued_publications_survive_pause_and_restart(db,config):
     configure(runtime,[paused]);runtime=Runtime(db,config);runtime.export_spool()
     assert ingest_once(db,config)['accepted']==1
     assert state(runtime)['phase']=='IDLE'
-    # Re-enable starts a fresh baseline; messages from the pause are not emitted.
+    # Re-enable retains the checkpoint and catches messages from the pause.
     resumed={**group,'tracking_session_id':'session_two','revision':3}
     configure(runtime,[resumed]);establish(runtime,resumed,[4,5,6],now+10)
-    assert db.execute('SELECT count(*) FROM messages').fetchone()[0]==1
+    runtime.export_spool();ingest_once(db,config)
+    assert db.execute('SELECT count(*) FROM messages').fetchone()[0]==3
 
 
 def test_configuration_change_cancels_inflight_job_and_rejects_stale_result(db,config):
@@ -159,11 +168,16 @@ def test_timeout_isolated_and_unauthorized_spool_quarantined(db,config):
 def test_invalid_result_rolls_back_and_is_quarantined(db,config):
     from agent.runtime_io import atomic_json
     runtime=Runtime(db,config);group=spec();configure(runtime,[group]);establish(runtime,group)
-    st=state(runtime);st.update(phase='SCAN',next_due=0,visit_done=False);runtime.save(group,st)
-    job=dispatch(runtime,200)
+    dispatch(runtime,110)  # PAD acknowledges the previous round before the next due time.
+    now=runtime.meta('next_run_at')
+    for _ in range(10):
+        job=dispatch(runtime,now)
+        if job and job['operation']=='scan':break
+        if job:respond(runtime,job,dict(ok=True,code='GROUP_VERIFIED',observed_row_id=group['expected_row_id']),now)
+        now+=1
     data=scan_data(group,[3,4]);data['messages'][0]['unexpected']=True
     atomic_json(runtime.folder/'result.json',dict(job_id=job['job_id'],data=data))
-    runtime.tick(201)
+    runtime.tick(now+1)
     assert list((config.root/'data/quarantine').glob('pad_result_*.json'))
     assert db.execute('SELECT count(*) FROM runtime_exports').fetchone()[0]==0
 
@@ -185,6 +199,8 @@ def test_empty_rendering_cannot_be_mistaken_for_an_empty_group(db,config):
 def history_page(runtime,group,numbers,now=100,at_top=False):
     for _ in range(35):
         job=dispatch(runtime,now)
+        if not job and not runtime.meta('batch'):
+            now=max(now,runtime.meta('next_run_at',now));job=dispatch(runtime,now)
         if job:
             op=job['operation']
             if op=='scan':
@@ -236,8 +252,8 @@ def test_history_receipt_survives_pause_even_before_pending_snapshot_is_ingested
     resumed={**group,'tracking_session_id':'new_session','revision':3}
     configure(runtime,[resumed]);establish(runtime,resumed,list(range(20,81)),200)
     assert state(runtime)['initial_history'] is False
-    runtime.export_spool();assert ingest_once(db,config)['accepted']==50
-    assert db.execute('SELECT count(*) FROM messages').fetchone()[0]==50
+    runtime.export_spool();assert ingest_once(db,config)['accepted']==70
+    assert db.execute('SELECT count(*) FROM messages').fetchone()[0]==70
 
 
 def test_server_existing_data_skips_history_when_local_database_is_empty(db,config):
@@ -297,7 +313,7 @@ def test_upgrade_empty_old_policy_group_starts_history_but_keeps_existing_group_
     assert state(runtime)['anchor']==checkpoint
 
 
-def test_verified_empty_group_initializes_once_and_does_not_import_messages_sent_while_paused(db,config):
+def test_verified_empty_group_initializes_once_and_catches_messages_sent_while_paused(db,config):
     runtime=Runtime(db,config);group=spec(has_messages=False);configure(runtime,[group])
     establish(runtime,group,[])
     assert runtime.meta('history_initialized:one')['count']==0
@@ -306,7 +322,7 @@ def test_verified_empty_group_initializes_once_and_does_not_import_messages_sent
     configure(runtime,[resumed]);now=establish(runtime,resumed,[1,2],200)
     assert not state(runtime)['initial_history']
     history_page(runtime,resumed,[2,3],now+6)
-    runtime.export_spool();assert ingest_once(db,config)['accepted']==1
+    runtime.export_spool();assert ingest_once(db,config)['accepted']==3
 
 
 def test_initial_history_scrolls_past_media_only_pages_instead_of_stopping_for_no_new_text(db,config):

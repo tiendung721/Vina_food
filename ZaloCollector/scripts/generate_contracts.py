@@ -2,9 +2,12 @@ import json,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from shared.models import Snapshot,Message,Heartbeat,Batch
+from shared.runtime import RuntimeConfig,RuntimeReport,PadJob
+from shared.deletions import DeletionRule
 def main():
     folder=ROOT/"contracts";folder.mkdir(exist_ok=True)
-    for filename,model in (("spool-v1.schema.json",Snapshot),("ingest-v1.schema.json",Batch),("heartbeat-v1.schema.json",Heartbeat)):
+    for filename,model in (("spool-v1.schema.json",Snapshot),("ingest-v1.schema.json",Batch),("heartbeat-v1.schema.json",Heartbeat),
+                           ('runtime-config-v1.schema.json',RuntimeConfig),('runtime-report-v1.schema.json',RuntimeReport),('pad-job-v1.schema.json',PadJob),('deletion-rule-v1.schema.json',DeletionRule)):
         schema=model.model_json_schema()
         if model is Batch:
             message=Message.model_json_schema()

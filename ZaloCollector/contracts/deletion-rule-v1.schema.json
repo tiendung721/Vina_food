@@ -1,0 +1,97 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "message_id": {
+      "pattern": "^[0-9a-f]{24}$",
+      "title": "Message Id",
+      "type": "string"
+    },
+    "group_id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Group Id",
+      "type": "string"
+    },
+    "group_name": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Group Name",
+      "type": "string"
+    },
+    "source_key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Source Key",
+      "type": "string"
+    },
+    "event_id": {
+      "maxLength": 100,
+      "title": "Event Id",
+      "type": "string"
+    },
+    "qid_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Qid Hash"
+    },
+    "frame_id": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Frame Id"
+    },
+    "state": {
+      "enum": [
+        "trashed",
+        "restored",
+        "purged"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "change_id": {
+      "maxLength": 100,
+      "title": "Change Id",
+      "type": "string"
+    },
+    "recovery_request_id": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recovery Request Id"
+    }
+  },
+  "required": [
+    "message_id",
+    "group_id",
+    "source_key",
+    "event_id",
+    "state",
+    "change_id"
+  ],
+  "title": "DeletionRule",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

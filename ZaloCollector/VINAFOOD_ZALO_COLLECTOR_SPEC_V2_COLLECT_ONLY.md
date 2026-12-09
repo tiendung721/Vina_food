@@ -23,8 +23,10 @@ Tài liệu này thay thế phạm vi chức năng trong bản VINAFOOD_ZALO_COL
 | Bộ thu trên Windows | Power Automate Desktop (PAD), JavaScript đọc DOM và Python 3.12 |
 | Mở nhóm | PAD tự tìm kiếm, mở đúng nhóm và xác minh trước khi đọc tin |
 | Lịch sử ban đầu | Cố gắng lấy tối đa 50 tin văn bản gần nhất có thể truy cập; mong muốn lấy được ít nhất 20 nếu lịch sử và giao diện cho phép |
-| Thu tin mới | Sau lượt đầu, tự quét lặp; khoảng cách mặc định 5 giây, cấu hình được |
-| Khởi chạy demo | Người dùng bấm Run thủ công; flow tiếp tục tự điều phối |
+| Thu tin mới | Từ yêu cầu chốt ngày 09/12/2026: mỗi 120 giây chạy một lượt có điểm kết thúc; chỉ lấy tin mới theo checkpoint, không chạy chồng |
+| Khởi chạy demo | Agent chạy nền và tự gọi flow PAD theo lịch; PAD hoàn tất lượt rồi dừng |
+| Công tắc theo dõi | Bật/tắt bất cứ lúc nào; không yêu cầu PAD đang chạy hoặc đã xác minh. Bật lại giữ checkpoint và thu bù tin trong thời gian tắt |
+| Tin đã xóa | Lượt định kỳ không nhập lại. Khôi phục trực tiếp từ thùng rác hoặc tạo yêu cầu Thu lại từ Zalo cho các tin đã xóa vĩnh viễn |
 | Lưu tại Windows | SQLite, file JSON/JSONL gốc và log |
 | Đồng bộ | Tự gửi dữ liệu lên backend, giữ dữ liệu chờ khi mất mạng |
 | Backend | FastAPI và MongoDB |
@@ -35,6 +37,8 @@ Tài liệu này thay thế phạm vi chức năng trong bản VINAFOOD_ZALO_COL
 | Vận hành dài hạn | Có giám sát, phát hiện lỗi và tự phục hồi các lỗi có thể xử lý |
 
 ### 1.2. Chức năng ngoài phạm vi
+
+Chi tiết thay đổi vận hành ngày 09/12/2026 ở `docs/MULTI_GROUP_PAD.md` và `docs/DECISIONS.md` thay thế các mô tả vòng lặp 5 giây/Run thủ công trong phần thiết kế legacy bên dưới. Các yêu cầu xác minh đúng nhóm, bảo toàn dữ liệu và chống trùng vẫn áp dụng.
 
 - Không gán nhãn, danh mục nội dung, phân loại tự động hay phân loại thủ công.
 - Không xây Rule Engine, cấu hình quy tắc, hàng đợi phân loại hoặc màn hình duyệt kết quả phân loại.

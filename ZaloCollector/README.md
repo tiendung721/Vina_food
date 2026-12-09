@@ -1,5 +1,15 @@
 # Vinafood Zalo Collector
 
+## Bộ thu nhiều nhóm bằng một flow PAD chung
+
+Admin có thể bật/tắt theo dõi bất cứ lúc nào, kể cả khi máy thu chưa chạy hoặc nhóm chưa xác minh. `run_agent.bat` chạy nền ở chế độ `managed`, tự khởi chạy một lượt PAD mỗi 120 giây. Lượt đầu lấy tối đa 50 tin văn bản gần nhất; các lượt sau chỉ thu tin mới từ checkpoint đã lưu, rồi kết thúc flow. Bật lại tiếp tục checkpoint và thu bù tin trong thời gian tắt. Không chạy chồng các lượt.
+
+Xóa tin không đặt lại checkpoint hay tự lấy lại lịch sử. Tin còn trong **Thùng rác** được khôi phục trực tiếp. Với tin đã xóa vĩnh viễn, dùng **Thu lại từ Zalo** ở nhóm và chọn các tin cần tìm lại; đây là công việc riêng, giữ nguyên mốc thu tin mới. Xem [hướng dẫn thùng rác](docs/TRASH.md).
+
+Đọc **[hướng dẫn cài, chuyển đổi và vận hành](docs/MULTI_GROUP_PAD.md)**. Khi chuyển từ flow lặp sang chạy theo lịch, **cần thay nội dung Main của flow PAD một lần** bằng file sinh từ `.\.venv\Scripts\python.exe scripts/build_pad_managed.py`: `data/exports/pad_managed/Zalo_Multi_Group_Common.robin.txt`. Flow phải đúng tên `Zalo_Multi_Group_Common` hoặc cấu hình `pad_flow_id`/`pad_flow_name`. Thêm nhóm về sau không cần dán lại.
+
+Các hướng dẫn PWS/flow một nhóm bên dưới là luồng legacy. Bộ chạy theo lịch chưa được nghiệm thu trên PAD/Zalo thật; kết quả fixture/API và parser được ghi riêng. Độ trễ thu tin theo chu kỳ 2 phút cộng thời gian xử lý, thay cho mục tiêu 10–15 giây cũ.
+
 Bộ thu tin nhắn văn bản từ nhóm PWS: PAD đọc Zalo Web, Python lưu gốc và chống trùng tại Windows, FastAPI nhận dữ liệu vào MongoDB, Dashboard cho phép xem, tìm kiếm, xuất JSONL và giám sát.
 
 Bản hiện tại đã chạy pipeline giả lập và Dashboard bằng Docker trên máy Windows này. Flow PAD/selector Zalo thật còn UNVERIFIED_ON_PAD; chưa nghiệm thu thu tin từ nhóm thật. Chi tiết nằm trong docs/TEST_REPORT.md và collector_windows/pad/PAD_TEST.md.

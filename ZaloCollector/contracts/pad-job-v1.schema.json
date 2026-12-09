@@ -1,0 +1,299 @@
+{
+  "$defs": {
+    "BlockedIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "qid_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qid Hash"
+        },
+        "frame_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        }
+      },
+      "title": "BlockedIdentity",
+      "type": "object"
+    },
+    "GroupSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "zalo_group_name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Zalo Group Name",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tracking_enabled": {
+          "default": false,
+          "title": "Tracking Enabled",
+          "type": "boolean"
+        },
+        "tracking_session_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tracking Session Id"
+        },
+        "verification_request_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verification Request Id"
+        },
+        "expected_row_id": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Row Id"
+        },
+        "has_messages": {
+          "default": false,
+          "title": "Has Messages",
+          "type": "boolean"
+        },
+        "history_initialized": {
+          "default": false,
+          "title": "History Initialized",
+          "type": "boolean"
+        },
+        "source_key": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Key"
+        }
+      },
+      "required": [
+        "group_id",
+        "display_name",
+        "zalo_group_name",
+        "revision"
+      ],
+      "title": "GroupSpec",
+      "type": "object"
+    },
+    "PadGroupContext": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "group_name": {
+          "title": "Group Name",
+          "type": "string"
+        },
+        "expected_row_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Row Id"
+        },
+        "blocked_identities": {
+          "items": {
+            "$ref": "#/$defs/BlockedIdentity"
+          },
+          "title": "Blocked Identities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "group_id",
+        "group_name"
+      ],
+      "title": "PadGroupContext",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "job_id": {
+      "pattern": "^[0-9a-f-]{36}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "operation": {
+      "enum": [
+        "watch",
+        "navigate",
+        "validate",
+        "bottom",
+        "up",
+        "scan"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "deadline": {
+      "exclusiveMinimum": 0,
+      "title": "Deadline",
+      "type": "number"
+    },
+    "group_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Group Id"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Revision"
+    },
+    "tracking_session_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tracking Session Id"
+    },
+    "verification_request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verification Request Id"
+    },
+    "config": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PadGroupContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "groups": {
+      "items": {
+        "$ref": "#/$defs/GroupSpec"
+      },
+      "title": "Groups",
+      "type": "array"
+    },
+    "deletion_version": {
+      "default": "",
+      "title": "Deletion Version",
+      "type": "string"
+    },
+    "recovery_request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recovery Request Id"
+    }
+  },
+  "required": [
+    "job_id",
+    "operation",
+    "deadline"
+  ],
+  "title": "PadJob",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

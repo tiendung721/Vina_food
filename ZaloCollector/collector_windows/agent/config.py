@@ -16,6 +16,12 @@ class Config(StrictModel):
     root_dir: str = str(ROOT)
     zalo_url: str = "https://chat.zalo.me"
     poll_seconds: int = Field(default=5, ge=1, le=300)
+    schedule_seconds: int = Field(default=120, ge=1, le=86400)
+    pad_flow_name: str = Field(default='Zalo_Multi_Group_Common', min_length=1, max_length=200)
+    pad_flow_id: str | None = Field(default=None, pattern=r'^[0-9a-fA-F-]{36}$')
+    pad_auto_launch: bool = True
+    pad_launch_timeout_seconds: int = Field(default=60, ge=10, le=300)
+    pad_batch_timeout_seconds: int = Field(default=900, ge=60, le=7200)
     history_target: int = Field(default=50, ge=1, le=50)
     history_max_scrolls: int = Field(default=12, ge=1, le=100)
     api_base_url: str = "http://127.0.0.1:8080"

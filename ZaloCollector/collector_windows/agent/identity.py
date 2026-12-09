@@ -29,6 +29,8 @@ def put(db,message):
             existing={**data,**existing}
         if newer:
             existing['last_collected_at']=iso(latest_time)
+        if data.get('recovery_request_id'):
+            existing['recovery_request_id']=data['recovery_request_id']
         for key,value in aliases:
             db.execute("INSERT OR IGNORE INTO message_aliases VALUES(?,?,?,?)",(data["group_id"],key,value,eid))
             if not existing.get(key): existing[key]=value
