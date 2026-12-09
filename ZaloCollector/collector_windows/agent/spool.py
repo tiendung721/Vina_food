@@ -1,8 +1,11 @@
 import hashlib,json,os
+from datetime import datetime
 from pathlib import Path
 from pydantic import ValidationError
 from shared.models import Snapshot,payload_from_raw,group_name,iso
 from .identity import put,IdentityConflict
+from .deletions import blocked,redact_snapshot
+from .runtime_io import atomic_text
 
 def process_file(db,config,path):
     path=Path(path)
@@ -11,8 +14,15 @@ def process_file(db,config,path):
     try:
         if len(blob)>16*1024*1024: raise ValueError("SPOOL_TOO_LARGE")
         snap=Snapshot.model_validate_json(blob.decode("utf-8-sig"))
-        if (snap.collector_id!=config.collector_id or snap.group_id!=config.group_id
-            or group_name(snap.group_name)!=group_name(config.group_name) or not snap.group_verified):
+        if snap.tracking_session_id:
+            session=db.execute('SELECT * FROM runtime_sessions WHERE session_id=? AND group_id=?',
+                               (snap.tracking_session_id,snap.group_id)).fetchone()
+            authorized=bool(session and snap.config_revision is not None
+                and group_name(session['group_name'])==group_name(snap.group_name)
+                and snap.collected_at>=datetime.fromisoformat(session['started_at'].replace('Z','+00:00')))
+        else:
+            authorized=(snap.group_id==config.group_id and group_name(snap.group_name)==group_name(config.group_name))
+        if snap.collector_id!=config.collector_id or not authorized or not snap.group_verified:
             raise ValueError("GROUP_UNVERIFIED")
     except (ValidationError,ValueError,UnicodeError) as exc:
         target=config.root/"data/quarantine"/(path.stem+"_"+file_hash[:12]+".json")
@@ -22,6 +32,16 @@ def process_file(db,config,path):
         return {"accepted":0,"diagnostics":1}
     fid=f"{snap.collector_id}:{snap.run_id}:{snap.sequence}"
     previous=db.execute("SELECT * FROM spool_files WHERE file_id=?",(fid,)).fetchone()
+    clean=redact_snapshot(db,json.loads(blob.decode('utf-8-sig')))
+    if clean!=json.loads(blob.decode('utf-8-sig')):
+        text=json.dumps(clean,ensure_ascii=False)
+        clean_hash=hashlib.sha256(text.encode('utf-8')).hexdigest()
+        if previous and previous['file_hash']==file_hash:
+            db.execute('INSERT OR IGNORE INTO redacted_files VALUES(?,?,?)',(str(path),file_hash,clean_hash))
+            db.execute('UPDATE spool_files SET file_hash=? WHERE file_id=?',(clean_hash,fid))
+            previous=db.execute('SELECT * FROM spool_files WHERE file_id=?',(fid,)).fetchone()
+        atomic_text(path,text);file_hash=clean_hash
+        snap=Snapshot.model_validate(clean)
     if previous and previous["file_hash"]!=file_hash:
         target=config.root/"data/quarantine"/(path.stem+"_"+file_hash[:12]+".json")
         db.execute("INSERT INTO diagnostic_items(reason,raw_ref,created_at) VALUES(?,?,?)",("SPOOL_CONFLICT",str(target),iso()))
@@ -40,6 +60,7 @@ def process_file(db,config,path):
         for index,raw in enumerate(snap.messages):
             try:
                 message=payload_from_raw(snap,raw)
+                if blocked(db,snap.group_id,message.model_dump(mode='json'),snap.tracking_session_id):continue
                 eid,created=put(db,message)
                 db.execute("INSERT OR IGNORE INTO spool_members VALUES(?,?)",(fid,eid))
                 counts["accepted" if created else "duplicate"]+=1

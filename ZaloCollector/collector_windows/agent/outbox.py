@@ -19,13 +19,16 @@ def finish(db,eid,status,error=None,server_id=None,delay=None,observed_at=None):
     if status=="ACKED":
         # A newer scan may arrive while the previous observation awaits its ACK.
         if observed_at is not None:
-            current=json.loads(db.execute('SELECT payload_json FROM messages WHERE event_id=?',(eid,)).fetchone()[0])
+            row=db.execute('SELECT payload_json FROM messages WHERE event_id=?',(eid,)).fetchone()
+            if not row:return
+            current=json.loads(row[0])
             if observation_time(current)>observation_time({'collected_at':observed_at}):
                 status='PENDING'
         db.execute("UPDATE outbox SET status=?,last_error_code=NULL,server_message_id=?,acked_at=?,lease_until=NULL,next_retry_at=0 WHERE event_id=?",
                    (status,server_id,iso(),eid))
     else:
         row=db.execute("SELECT attempts FROM outbox WHERE event_id=?",(eid,)).fetchone()
+        if not row:return
         wait=delay if delay is not None else min(300,2**min(row[0],8))+random.random()
         db.execute("UPDATE outbox SET status=?,last_error_code=?,next_retry_at=?,lease_until=NULL WHERE event_id=?",
                    (status,error,time.time()+wait,eid))

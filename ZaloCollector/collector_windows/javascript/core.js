@@ -20,6 +20,8 @@ function createCollector(doc, win, cfg) {
     if(!header || !root)return error('DOM_CHANGED');
     if(norm(header.textContent)!==norm(cfg.group_name))return error('GROUP_UNVERIFIED');
     const proof=state().proof;
+    if(cfg.require_row_id && (!proof || !proof.row_id || proof.group_id!==cfg.group_id ||
+        (cfg.expected_row_id && proof.row_id!==cfg.expected_row_id)))return error('GROUP_UNVERIFIED');
     if(s.groupEvidence && s.expectedGroupEvidence) {
       const evidence=one(s.groupEvidence);
       if(!evidence || evidence.getAttribute(s.groupEvidenceAttribute)!==s.expectedGroupEvidence)
@@ -52,7 +54,7 @@ function createCollector(doc, win, cfg) {
     const {containers,rows}=resultRows();
     const matches=rows.filter(row=>{
       const name=one(s.resultName,row);
-      return name && norm(name.textContent)===norm(cfg.group_name);
+      return name && norm(name.textContent)===norm(cfg.group_name) && (!cfg.expected_row_id || row.id===cfg.expected_row_id);
     });
     const distinctGroups=new Set(matches.map(row=>row.id || row));
     if(distinctGroups.size>1)return {ok:false,code:'GROUP_AMBIGUOUS',reason:'MULTIPLE_DISTINCT_GROUPS',
@@ -63,20 +65,26 @@ function createCollector(doc, win, cfg) {
         return {ok:false,code:'GROUP_AMBIGUOUS',reason:'GROUP_MARKER_MISSING',
           candidate_count:rows.length,exact_count:matches.length};
       const targetId=marked[marked.length-1].id;
-      state().proof={name:norm(cfg.group_name)};
+      state().proof=null;
+      const navigationToken=cfg.navigation_token;
+      state().navigation_token=navigationToken;
       // Give PAD time to finish ExecuteJavascript before Zalo handles the click.
       // The next phase verifies the opened header before any scan.
       win.setTimeout(()=>{
-        if(!originOK())return;
+        if(!originOK() || state().navigation_token!==navigationToken)return;
         const liveMatches=resultRows().rows.filter(candidate=>{
           const currentName=one(s.resultName,candidate);
           return currentName && norm(currentName.textContent)===norm(cfg.group_name)
+            && (!cfg.expected_row_id || candidate.id===cfg.expected_row_id)
             && (candidate.matches(s.groupMarker)||candidate.querySelector(s.groupMarker));
         });
         const liveGroups=new Set(liveMatches.map(candidate=>candidate.id || candidate));
         if(liveGroups.size===1 && liveMatches.length) {
           const liveRow=liveMatches[liveMatches.length-1];
-          if(!targetId || liveRow.id===targetId)liveRow.click();
+          if(!targetId || liveRow.id===targetId) {
+            liveRow.click();
+            state().proof={name:norm(cfg.group_name),row_id:liveRow.id || null,group_id:cfg.group_id};
+          }
         }
       },cfg.click_delay_ms ?? 2500);
       return {ok:true,code:'GROUP_CLICKED'};
@@ -136,6 +144,7 @@ function createCollector(doc, win, cfg) {
     if(!after.ok || after.root!==before.root || after.header!==before.header)return error('GROUP_UNVERIFIED');
     return {ok:true,code:messages.length?'SCAN_OK':'EMPTY_OK',group_name:before.group_name,group_verified:true,
       collected_at:new Date().toISOString(),messages,
+      visible_identities:nodes.map(frame=>frame.getAttribute('data-qid')?'qid:'+frame.getAttribute('data-qid'):frame.id?'frame:'+frame.id:null).filter(Boolean),
       diagnostics:{frame_count:nodes.length,text_count:messages.length,skipped_non_text:skipped,possible_gap:false}};
   }
   function scroll() {
@@ -156,5 +165,5 @@ function createCollector(doc, win, cfg) {
     return {ok:true,code:'SCROLLED',at_top:node.scrollTop===0};
   }
   return {probe,group_search:search,group_validate:()=>{const v=validate(false);return v.ok?
-    {ok:true,code:v.code,group_name:v.group_name}:v;},scan_messages:scan,history_scroll:scroll};
+    {ok:true,code:v.code,group_name:v.group_name,observed_row_id:state().proof?.row_id || null}:v;},scan_messages:scan,history_scroll:scroll};
 }

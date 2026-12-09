@@ -19,6 +19,14 @@ CREATE TABLE IF NOT EXISTS diagnostic_items(id INTEGER PRIMARY KEY AUTOINCREMENT
  created_at TEXT NOT NULL,reported INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS collector_state(group_id TEXT PRIMARY KEY,last_successful_scan_at TEXT,last_candidate_identity TEXT,
  last_seq INTEGER,possible_gap INTEGER,updated_at TEXT);
+CREATE TABLE IF NOT EXISTS runtime_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runtime_groups(group_id TEXT PRIMARY KEY,spec_json TEXT NOT NULL,state_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runtime_sessions(session_id TEXT PRIMARY KEY,group_id TEXT NOT NULL,group_name TEXT NOT NULL,started_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runtime_buffer(group_id TEXT,session_id TEXT,identity TEXT,observed_at TEXT NOT NULL,raw_json TEXT NOT NULL,
+ PRIMARY KEY(group_id,session_id,identity));
+CREATE TABLE IF NOT EXISTS runtime_exports(file_id TEXT PRIMARY KEY,snapshot_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS local_deletions(message_id TEXT PRIMARY KEY,rule_json TEXT NOT NULL,cleanup_state TEXT NOT NULL DEFAULT 'PENDING',reported INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS redacted_files(path TEXT,old_hash TEXT,new_hash TEXT NOT NULL,PRIMARY KEY(path,old_hash));
 """
 def connect(root):
     path=Path(root)/"data/collector.db";path.parent.mkdir(parents=True,exist_ok=True)
@@ -27,6 +35,8 @@ def connect(root):
     db.execute("PRAGMA foreign_keys=ON");db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=FULL");db.execute("PRAGMA busy_timeout=10000")
     db.executescript(SCHEMA)
+    session_columns={row[1] for row in db.execute('PRAGMA table_info(runtime_sessions)')}
+    if 'source_key' not in session_columns:db.execute('ALTER TABLE runtime_sessions ADD COLUMN source_key TEXT')
     columns={row[1] for row in db.execute('PRAGMA table_info(messages)')}
     for name in ('content_hash','purged_at'):
         if name not in columns:db.execute('ALTER TABLE messages ADD COLUMN '+name+' TEXT')

@@ -1,6 +1,11 @@
 {
   "schema_version": 1,
   "collector_id": "vinafood-win-01",
+  "runtime_mode": "managed",
+  "config_sync_seconds": 2,
+  "runtime_report_seconds": 5,
+  "pad_job_timeout_seconds": 20,
+  "catchup_max_scrolls": 1000,
   "group_id": "pws_demo",
   "group_name": "Nhóm kiểm soát issue PWS (Tạm thời)",
   "root_dir": "D:\\Work\\Project\\Vinafood\\ZaloCollector",

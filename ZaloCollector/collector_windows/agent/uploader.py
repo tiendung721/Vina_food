@@ -4,6 +4,7 @@ from email.utils import parsedate_to_datetime
 from uuid import uuid4
 import httpx
 from .outbox import claim,finish
+from .deletions import remove_local_message
 
 def retry_after(value):
     try: return max(0,min(3600,float(value)))
@@ -54,6 +55,8 @@ def upload(db,config,messages,client):
         if status in ("accepted","duplicate") and isinstance(ack.get("server_message_id"),str) and ack["server_message_id"]:
             finish(db,m["event_id"],"ACKED",server_id=ack["server_message_id"],
                    observed_at=m.get('last_collected_at') or m['collected_at']);sent+=1
+        elif status=='deleted' and ack.get('error_code') in ('MESSAGE_DELETED','GROUP_DELETED'):
+            remove_local_message(db,m['event_id'])
         elif status=="rejected" and ack.get("retryable") is False:
             code=ack.get("error_code") or "REJECTED"
             finish(db,m["event_id"],"RETRY" if code=="GROUP_NOT_ALLOWED" else "DEAD_LETTER",code,delay=300)

@@ -36,7 +36,8 @@ def status(db):
     return {"outbox":{r["status"]:r["n"] for r in db.execute("SELECT status,count(*) n FROM outbox GROUP BY status")},
         "messages":db.execute("SELECT count(*) FROM messages").fetchone()[0],
         "last_errors":{r['last_error_code']:r['n'] for r in db.execute('SELECT last_error_code,count(*) n FROM outbox WHERE last_error_code IS NOT NULL GROUP BY last_error_code')},
-        "diagnostics":db.execute("SELECT count(*) FROM diagnostic_items").fetchone()[0]}
+        "diagnostics":db.execute("SELECT count(*) FROM diagnostic_items").fetchone()[0],
+        "groups":{r["state"]:r["n"] for r in db.execute("SELECT json_extract(state_json,'$.state') AS state,count(*) n FROM runtime_groups GROUP BY state")}}
 
 def main():
     parser=argparse.ArgumentParser(description="Vinafood text collector Agent")
@@ -54,6 +55,9 @@ def main():
         return
     config.folders()
     if args.command=="prepare-pad":
+        if config.runtime_mode=='managed':
+            from scripts.build_pad_managed import build
+            print(json.dumps({'flow':str(build(config))},ensure_ascii=False));return
         from .pad import prepare
         print(json.dumps(prepare(config),ensure_ascii=False));return
     if args.command=="doctor":
@@ -62,7 +66,15 @@ def main():
             with httpx.Client(timeout=5) as c:checks["backend_ready"]=c.get(config.api_base_url+"/health/ready").status_code==200
         except httpx.HTTPError:checks["backend_ready"]=False
         checks["pad_health_exists"]=(config.root/"data/collector_health.json").exists()
-        db=connect(config.root);checks["sqlite_integrity"]=db.execute("PRAGMA integrity_check").fetchone()[0];db.close()
+        db=connect(config.root);checks["sqlite_integrity"]=db.execute("PRAGMA integrity_check").fetchone()[0]
+        checks['runtime_mode']=config.runtime_mode
+        if config.runtime_mode=='managed':
+            checks.pop('pad_health_exists',None)
+            row=db.execute("SELECT value FROM runtime_meta WHERE key='last_pad_at'").fetchone()
+            checks['last_pad_at']=json.loads(row[0]) if row else None
+            checks['pad_command_exists']=(config.root/'data/pad_runtime/current.js').exists()
+            checks['configured_groups']=db.execute('SELECT count(*) FROM runtime_groups').fetchone()[0]
+        db.close()
         print(json.dumps(checks,ensure_ascii=False));return
     with (nullcontext() if args.command in ('status','export') else writer_lock(config.root)):
         db=connect(config.root)
@@ -89,6 +101,10 @@ def main():
             else:
                 handler=logging.handlers.RotatingFileHandler(config.root/"data/logs/agent.log",maxBytes=2_000_000,backupCount=5,encoding="utf-8")
                 logging.basicConfig(level=logging.INFO,handlers=[handler],format="%(asctime)s %(levelname)s %(message)s")
+                if config.runtime_mode=='managed':
+                    from .managed import run
+                    run(db,config)
+                    return
                 stop=config.root/"data/agent.stop";stop.unlink(missing_ok=True)
                 running=True
                 def halt(*unused):

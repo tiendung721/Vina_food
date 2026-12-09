@@ -24,6 +24,11 @@ class Config(StrictModel):
     request_timeout_seconds: int = Field(default=15, ge=1, le=120)
     heartbeat_seconds: int = Field(default=15, ge=5, le=120)
     local_acked_retention_days: int = Field(default=30, ge=1)
+    runtime_mode: str = Field(default='managed', pattern=r'^(managed|legacy)$')
+    config_sync_seconds: int = Field(default=2, ge=1, le=60)
+    runtime_report_seconds: int = Field(default=5, ge=1, le=60)
+    pad_job_timeout_seconds: int = Field(default=20, ge=5, le=120)
+    catchup_max_scrolls: int = Field(default=1000, ge=1, le=10000)
     @model_validator(mode="after")
     def valid_url(self):
         u=urlsplit(self.api_base_url)
