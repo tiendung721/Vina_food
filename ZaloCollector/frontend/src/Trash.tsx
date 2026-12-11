@@ -50,7 +50,7 @@ export default function Trash({groupOptions,refresh,onChange}:{groupOptions:any[
   {error&&<Alert type="error" showIcon message={error} style={{marginBottom:16}}/>}
   <Card><Tabs activeKey={kind} onChange={key=>{setKind(key);setSelected([]);setParams({page:1,page_size:25});}}
    items={[{key:'messages',label:'Tin nhắn đã xóa'},{key:'groups',label:'Nhóm đã xóa'}]}/>
-   {kind==='messages'&&<Space wrap style={{marginBottom:16}}>
+   {kind==='messages'&&<Space className="trash-filters" wrap style={{marginBottom:16}}>
     <Input.Search placeholder="Tìm tin trong thùng rác" allowClear onSearch={q=>change({q})} style={{width:280}}/>
     <Select aria-label="Lọc nhóm trong thùng rác" placeholder="Tất cả nhóm" allowClear value={params.group_id}
      options={groupOptions.map(g=>({value:g.group_id,label:g.display_name}))} onChange={group_id=>change({group_id})} style={{minWidth:230}}/>

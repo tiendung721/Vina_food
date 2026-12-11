@@ -1,6 +1,6 @@
 import {useEffect,useState,useCallback,useRef} from 'react';
-import {Alert,Button,Card,Descriptions,Drawer,Form,Input,Layout,Menu,Modal,Select,Space,Spin,Table,Tag,Typography,message as toast} from 'antd';
-import {AppstoreOutlined,MessageOutlined,CloudSyncOutlined,TeamOutlined,AuditOutlined,LogoutOutlined,ReloadOutlined,DownloadOutlined,LockOutlined,SearchOutlined,DeleteOutlined} from '@ant-design/icons';
+import {Alert,Avatar,Button,Card,Descriptions,Drawer,Form,Input,Layout,Menu,Modal,Select,Space,Spin,Table,Tag,Typography,message as toast} from 'antd';
+import {AppstoreOutlined,MessageOutlined,CloudSyncOutlined,TeamOutlined,AuditOutlined,LogoutOutlined,ReloadOutlined,DownloadOutlined,LockOutlined,SearchOutlined,DeleteOutlined,FileTextOutlined,ClockCircleOutlined} from '@ant-design/icons';
 import {api,exportMessages,query,setCSRF} from './api/client';
 import type {Collector,ZaloMessage} from './types';
 import Groups from './Groups';
@@ -12,15 +12,28 @@ const statusLabels:Record<string,string>={HEALTHY:'Đang thu thập',READY:'Sẵ
 const statusColors:Record<string,string>={HEALTHY:'success',READY:'processing',DEGRADED:'warning',STALE:'warning',OFFLINE:'error',NEVER_SEEN:'default'};
 const titles:Record<string,string>={overview:'Tổng quan',messages:'Tin nhắn',collectors:'Giám sát Collector',groups:'Nhóm theo dõi',trash:'Thùng rác',events:'Sự kiện hệ thống',audit:'Nhật ký quản trị'};
 const menus=[{key:'overview',icon:<AppstoreOutlined/>,label:'Tổng quan'},{key:'messages',icon:<MessageOutlined/>,label:'Tin nhắn'},
- {key:'collectors',icon:<CloudSyncOutlined/>,label:'Giám sát Collector'},{key:'groups',icon:<TeamOutlined/>,label:'Nhóm theo dõi'},
+ {key:'groups',icon:<TeamOutlined/>,label:'Nhóm theo dõi'},{key:'collectors',icon:<CloudSyncOutlined/>,label:'Giám sát Collector'},
  {key:'trash',icon:<DeleteOutlined/>,label:'Thùng rác'},{key:'events',icon:<AuditOutlined/>,label:'Sự kiện hệ thống'},{key:'audit',icon:<AuditOutlined/>,label:'Nhật ký quản trị'}];
+const messageOrderOptions=[
+ {field:'last_collected_at',label:'Thu thập gần nhất'},
+ {field:'collected_at',label:'Thu thập lần đầu'},
+ {field:'received_at',label:'Server nhận lần đầu'},
+ {field:'sent_at_candidate',label:'Giờ gửi ứng viên'}
+].flatMap(({field,label})=>[
+ {value:'-'+field,label:label+' · Mới trước'},
+ {value:field,label:label+' · Cũ trước'}
+]);
+
+function Brand(){
+ return <div className="brand"><div className="brand-logo-window"><img className="brand-logo" src="/brand/vnf1flour-logo.png" alt="VNF1FLOUR — Tung cánh bay xa" width={214} height={72}/></div><span className="brand-product">ZALO COLLECTOR</span></div>;
+}
 
 function Login({onLogin}:{onLogin:(v:any)=>void}){
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');
- return <div className="login"><div className="login-brand"><span className="brand-icon">V</span><h1>VINAFOOD</h1>
- <p>Không gian tin nhắn tập trung</p><div className="login-copy"><h2>Kết nối cuộc trao đổi.<br/>Giữ trọn thông tin.</h2>
+ return <div className="login"><div className="login-brand"><Brand/>
+ <div className="login-copy"><div className="eyebrow">KHÔNG GIAN TIN NHẮN TẬP TRUNG</div><h2>Kết nối cuộc trao đổi.<br/>Giữ trọn thông tin.</h2>
  <p>Thu thập và tra cứu tin nhắn từ nhóm Zalo được theo dõi trong một giao diện quản trị.</p></div></div>
- <Card className="login-card" bordered={false}><Tag color="cyan">ZALO COLLECTOR</Tag><h2>Đăng nhập quản trị</h2><p className="muted">Sử dụng tài khoản được cấp cho hệ thống.</p>
+ <Card className="login-card" bordered={false}><div className="eyebrow">CHÀO MỪNG TRỞ LẠI</div><h2>Đăng nhập quản trị</h2><p className="muted">Sử dụng tài khoản được cấp cho hệ thống.</p>
  {error&&<Alert type="error" message={error} showIcon/>}
  <Form layout="vertical" onFinish={async(values)=>{setBusy(true);setError('');try{onLogin(await api('/auth/login',{method:'POST',body:JSON.stringify(values)}));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
  <Form.Item name="username" label="Tên đăng nhập" rules={[{required:true,message:'Nhập tên đăng nhập'}]}><Input autoComplete="username" size="large"/></Form.Item>
@@ -84,30 +97,31 @@ export default function App(){
  <Input placeholder="Người gửi" value={params.sender||''} allowClear onChange={e=>change({sender:e.target.value})} style={{width:170}}/>
  <Select aria-label="Lọc nhóm" placeholder="Tất cả nhóm" allowClear value={params.group_id} onChange={group_id=>change({group_id})} style={{minWidth:230}}
  options={groupOptions.map(g=>({value:g.group_id,label:g.display_name}))}/>
- <Select aria-label="Trường thời gian" value={params.time_field} onChange={time_field=>change({time_field})} options={[
- {value:'last_collected_at',label:'Theo thu thập gần nhất'},{value:'received_at',label:'Theo server nhận lần đầu'},{value:'collected_at',label:'Theo thu thập lần đầu'},{value:'sent_at_candidate',label:'Theo giờ gửi ứng viên'}]} style={{width:220}}/>
+ <div className="date-filter" style={{width:280}}><label htmlFor="message-order">Lọc và sắp xếp theo</label><Select id="message-order" aria-label="Lọc và sắp xếp theo" value={params.sort}
+ onChange={sort=>change({sort,time_field:sort.replace(/^-/,'')})} options={messageOrderOptions} style={{width:'100%'}}/></div>
  <label className="date-filter">Từ ngày<Input type="date" value={params.date_from?.slice(0,10)||''} onChange={e=>change({date_from:e.target.value?e.target.value+'T00:00:00+07:00':''})}/></label>
  <label className="date-filter">Đến trước ngày<Input type="date" value={params.date_to?.slice(0,10)||''} onChange={e=>change({date_to:e.target.value?e.target.value+'T00:00:00+07:00':''})}/></label>
  </div>;
  if(boot)return <div className="boot"><Spin size="large"/></div>;
  if(!user)return <Login onLogin={login}/>;
- return <Layout className="app-layout">{modalHolder}{noticeHolder}<Sider width={240} breakpoint="lg" collapsedWidth={70}>
- <div className="brand"><span className="brand-icon">V</span><div><strong>VINAFOOD</strong><small>Zalo Collector</small></div></div>
- <div className="nav-caption">KHÔNG GIAN LÀM VIỆC</div><Menu mode="inline" theme="dark" selectedKeys={[page]} items={menus.map(item=>({...item,'aria-label':item.label}))} onClick={e=>{setPage(e.key);setSelected([]);setParams({page:1,page_size:25,time_field:'last_collected_at',sort:'-last_collected_at'});}}/>
- <div className="sider-note">Thu thập văn bản<br/><span>Theo dõi nhiều nhóm Zalo</span></div></Sider>
- <Layout><Header className="header"><span className="header-label">Không gian tin nhắn</span><Space><Tag color="cyan">Giờ Việt Nam</Tag><span>{user.username}</span>
- <Button icon={<LockOutlined/>} title="Đổi mật khẩu" aria-label="Đổi mật khẩu" onClick={()=>setPasswordOpen(true)}/>
- <Button icon={<LogoutOutlined/>} onClick={async()=>{try{await api('/auth/logout',{method:'POST'});setUser(null);setCSRF('');}catch(e){toast.error((e as Error).message);}}}>Đăng xuất</Button></Space></Header>
- <Content className={'content'+(page==='overview'?' content-overview':'')}>{page!=='overview'&&<div className="page-heading"><div><div className="eyebrow">VINAFOOD / {titles[page].toLocaleUpperCase('vi')}</div><h1>{titles[page]}</h1>
+ return <Layout className="app-layout">{modalHolder}{noticeHolder}<Sider className="app-sidebar" width={248} breakpoint="lg" collapsedWidth={70} theme="light"><div className="sidebar-inner">
+ <Brand/>
+ <nav className="sidebar-navigation" aria-label="Điều hướng chính"><div className="nav-caption">KHÔNG GIAN LÀM VIỆC</div><Menu mode="inline" theme="light" selectedKeys={[page]} items={menus.map(item=>({...item,'aria-label':item.label}))} onClick={e=>{setPage(e.key);setSelected([]);setParams({page:1,page_size:25,time_field:'last_collected_at',sort:'-last_collected_at'});}}/></nav>
+ <div className="sidebar-footer"><div className="sider-note"><FileTextOutlined aria-hidden="true"/><div>Thu thập văn bản<span>Chu kỳ thu: 2 phút</span></div></div>
+ <div className="sidebar-profile"><Avatar className="profile-avatar">{user.username?.charAt(0).toLocaleUpperCase('vi')||'A'}</Avatar><div className="profile-copy"><strong>Quản trị viên</strong><span>{user.username}</span></div>
+ <Button type="text" icon={<LogoutOutlined/>} title="Đăng xuất" aria-label="Đăng xuất" onClick={async()=>{try{await api('/auth/logout',{method:'POST'});setUser(null);setCSRF('');}catch(e){toast.error((e as Error).message);}}}/></div></div></div></Sider>
+ <Layout className="workspace"><Header className="header"><div className="header-breadcrumb"><span className="header-label">Không gian làm việc</span><span className="breadcrumb-divider" aria-hidden="true">/</span><strong>{titles[page]}</strong></div><Space size="middle"><span className="header-timezone"><ClockCircleOutlined/> Giờ Việt Nam</span>
+ <Button type="text" icon={<LockOutlined/>} title="Đổi mật khẩu" aria-label="Đổi mật khẩu" onClick={()=>setPasswordOpen(true)}/><Avatar className="profile-avatar header-avatar" size={30}>{user.username?.charAt(0).toLocaleUpperCase('vi')||'A'}</Avatar></Space></Header>
+ <Content className={'content'+(page==='overview'?' content-overview':'')}>{page!=='overview'&&<div className="page-heading brand-hero"><div className="hero-copy"><div className="eyebrow">VNF1FLOUR / KHÔNG GIAN TIN NHẮN</div><h1>{titles[page]}</h1>
  <p className="muted">{page==='overview'?'Thống kê tin nhắn, lọc dữ liệu và theo dõi xu hướng trên dashboard Kibana.':(params.q||params.sender)?'Kết quả tìm kiếm tự cập nhật mỗi 10 giây.':'Dữ liệu được tải từ hệ thống và cập nhật mỗi 2 giây khi trang đang mở.'}</p></div>
  <Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>setRefresh(v=>v+1)}>Làm mới</Button></div>}
  {page!=='overview'&&error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setRefresh(v=>v+1)}>Thử lại</Button>} style={{marginBottom:20}}/>}
  {page==='messages'&&filterBar}
  {page==='overview'&&<Analytics refresh={refresh}/>}
- {page==='messages'&&<Card title={'Danh sách · '+(data.total??0)+' tin'} extra={<Space><Select aria-label="Sắp xếp" value={params.sort} onChange={sort=>change({sort})} style={{width:210}} options={[
- {value:'-last_collected_at',label:'Thu gần nhất: mới trước'},{value:'last_collected_at',label:'Thu gần nhất: cũ trước'},{value:'-received_at',label:'Server nhận: mới trước'},{value:'received_at',label:'Server nhận: cũ trước'},{value:'-sent_at_candidate',label:'Giờ gửi ứng viên: mới trước'}]}/>
- <Button icon={<DownloadOutlined/>} onClick={async()=>{try{const truncated=await exportMessages(params);toast[truncated?'warning':'success'](truncated?'Đã xuất tối đa 10.000 tin. Hãy thu hẹp bộ lọc để lấy đầy đủ.':'Đã xuất dữ liệu JSONL.');}catch(e){toast.error((e as Error).message);}}}>Xuất JSONL</Button></Space>}>
- <Space style={{marginBottom:16}}><span>Đã chọn: {selected.length}</span><Button danger disabled={!selected.length||deleting} onClick={()=>trashMessages(selected)}>Xóa tin đã chọn</Button></Space>{msgTable()}</Card>}
+ {page==='messages'&&<Card title={'Danh sách · '+(data.total??0)+' tin'} extra={
+ <Button icon={<DownloadOutlined/>} onClick={async()=>{try{const truncated=await exportMessages(params);toast[truncated?'warning':'success'](truncated?'Đã xuất tối đa 10.000 tin. Hãy thu hẹp bộ lọc để lấy đầy đủ.':'Đã xuất dữ liệu JSONL.');}catch(e){toast.error((e as Error).message);}}}>Xuất JSONL</Button>}>
+ <Space wrap style={{marginBottom:16}}><span>Đã chọn: {selected.length}</span><Button danger disabled={!selected.length||deleting} aria-describedby={!selected.length?'message-selection-hint':undefined} onClick={()=>trashMessages(selected)}>Xóa tin đã chọn</Button>
+ {!selected.length&&<span id="message-selection-hint" className="muted">Chọn tin nhắn trong bảng để xóa.</span>}</Space>{msgTable()}</Card>}
  {page==='collectors'&&<><Alert type="info" showIcon message="Agent và PAD được giám sát riêng. Agent còn chạy chưa có nghĩa đang thu được tin." style={{marginBottom:20}}/>
  {collectors.map(c=><Card key={c.collector_id} title={c.collector_id} extra={<Tag color={statusColors[c.status]}>{statusLabels[c.status]}</Tag>}>
  <Descriptions bordered column={{xs:1,md:2}} items={[
@@ -124,11 +138,11 @@ export default function App(){
  {key:'err',label:'Lỗi gần nhất',children:c.heartbeat?.last_error_code||'—'}]}/></Card>)}</>}
  {page==='groups'&&<Groups groups={groups} collectors={collectors} onChange={()=>setRefresh(v=>v+1)} onViewMessages={group_id=>{setSelected([]);setPage('messages');setParams({page:1,page_size:25,time_field:'last_collected_at',sort:'-last_collected_at',group_id});}}/>}
  {page==='trash'&&<Trash groupOptions={groupOptions} refresh={refresh} onChange={()=>setRefresh(v=>v+1)}/>}
- {(page==='events'||page==='audit')&&<Card><Space wrap style={{marginBottom:20}}>
+ {(page==='events'||page==='audit')&&<Card><Space className="record-filters" wrap style={{marginBottom:20}}>
  {page==='events'?<><Input placeholder="Mã lỗi" value={params.code||''} allowClear onChange={e=>change({code:e.target.value})}/><Select placeholder="Mức độ" allowClear style={{width:160}} onChange={severity=>change({severity})} options={['info','warning','error'].map(v=>({value:v,label:v}))}/></>:<><Input placeholder="Người thực hiện" allowClear onChange={e=>change({actor:e.target.value})}/><Input placeholder="Thao tác" allowClear onChange={e=>change({action:e.target.value})}/></>}
  <label className="date-filter">Từ ngày<Input type="date" value={params.date_from?.slice(0,10)||''} onChange={e=>change({date_from:e.target.value?e.target.value+'T00:00:00+07:00':''})}/></label>
  <label className="date-filter">Đến trước ngày<Input type="date" value={params.date_to?.slice(0,10)||''} onChange={e=>change({date_to:e.target.value?e.target.value+'T00:00:00+07:00':''})}/></label>
- </Space><Table rowKey="id" dataSource={data.items||[]} loading={loading} pagination={{current:params.page,pageSize:50,total:data.total,onChange:page=>setParams(p=>({...p,page}))}} columns={page==='events'?[
+ </Space><Table rowKey="id" dataSource={data.items||[]} loading={loading} scroll={{x:700}} pagination={{current:params.page,pageSize:50,total:data.total,onChange:page=>setParams(p=>({...p,page}))}} columns={page==='events'?[
  {title:'Thời gian',dataIndex:'created_at',render:formatTime},{title:'Mã sự kiện',dataIndex:'code'},{title:'Mức độ',dataIndex:'severity',render:(v:string)=><Tag color={v==='error'?'error':v==='warning'?'warning':'default'}>{v}</Tag>},{title:'Collector',dataIndex:'collector_id'}]:[
  {title:'Thời gian',dataIndex:'created_at',render:formatTime},{title:'Người thực hiện',dataIndex:'actor'},{title:'Thao tác',dataIndex:'action'},{title:'Đối tượng',dataIndex:'object_id'}]}/></Card>}
  </Content></Layout>

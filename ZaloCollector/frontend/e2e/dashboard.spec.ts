@@ -42,14 +42,17 @@ test('login, overview, search, detail, export, monitoring and logout',async({pag
 
 test('rescanned messages update the displayed collection time in the same row',async({page})=>{
  let observed='2026-12-07T04:20:21Z';
+ let messageQuery=new URLSearchParams();
  const record=()=>({id:'synthetic-ui-row',event_id:'synthetic-ui-event',group_id:'pws_demo',group_name:'Nhóm giả lập',
   collector_id:'synthetic-ui',sender_name:'Người thử',content_raw:'[DỮ LIỆU GIẢ LẬP] Kiểm tra giờ quét lại',
   collected_at:'2026-12-07T03:35:54Z',received_at:'2026-12-07T03:48:45Z',last_collected_at:observed});
  await page.route('**/api/v1/**',async route=>{
   const url=new URL(route.request().url());let body:any={items:[]};
   if(url.pathname.endsWith('/auth/me'))body={username:'synthetic-admin',csrf_token:'synthetic-csrf'};
+  else if(url.pathname.endsWith('/analytics/status'))body={enabled:false,ready:false,kibana_ready:false,
+   dashboard_url:'/kibana/app/dashboards#/view/synthetic',embed_url:'/kibana/app/dashboards#/view/synthetic'};
   else if(url.pathname.endsWith('/statistics/overview'))body={total:1,today:1,missing_time:0};
-  else if(url.pathname.endsWith('/messages'))body={items:[record()],total:1,page:1,page_size:25};
+  else if(url.pathname.endsWith('/messages')){messageQuery=url.searchParams;body={items:[record()],total:1,page:1,page_size:25};}
   else if(url.pathname.endsWith('/messages/synthetic-ui-row'))body=record();
   await route.fulfill({json:body});
  });
@@ -65,4 +68,40 @@ test('rescanned messages update the displayed collection time in the same row',a
  await page.locator('.message-link').click();
  await expect(page.getByText('Server nhận lần đầu',{exact:true})).toBeVisible();
  await expect(page.locator('.ant-descriptions')).toContainText('10:48:45');
+ await page.keyboard.press('Escape');
+ const order=page.getByRole('combobox',{name:'Lọc và sắp xếp theo',exact:true});
+ const orderControl=page.locator('.filters .ant-select[aria-label="Lọc và sắp xếp theo"]');
+ await expect(order).toHaveCount(1);
+ await expect(page.getByRole('combobox',{name:'Trường thời gian',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('combobox',{name:'Sắp xếp',exact:true})).toHaveCount(0);
+ const remove=page.getByRole('button',{name:'Xóa tin đã chọn',exact:true});
+ await expect(remove).toBeDisabled();
+ await expect(page.locator('#message-selection-hint')).toBeVisible();
+ await page.locator('tr[data-row-key="synthetic-ui-row"]').getByRole('checkbox').check();
+ await expect(remove).toBeEnabled();
+ await remove.click();
+ await expect(page.getByRole('dialog',{name:'Đưa 1 tin nhắn vào thùng rác?',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Hủy',exact:true}).click();
+ await page.getByLabel('Từ ngày',{exact:true}).fill('2026-12-01');
+ await page.getByLabel('Đến trước ngày',{exact:true}).fill('2026-12-10');
+ // One choice must change the date field and row order together, preserving the date range.
+ await orderControl.click();
+ await page.locator('.ant-select-dropdown:visible').getByText('Server nhận lần đầu · Cũ trước',{exact:true}).click();
+ await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+ await expect.poll(()=>Object.fromEntries(messageQuery)).toMatchObject({
+  time_field:'received_at',sort:'received_at',page:'1',
+  date_from:'2026-12-01T00:00:00+07:00',date_to:'2026-12-10T00:00:00+07:00'});
+ await expect(remove).toBeDisabled();
+ await expect(page.locator('#message-selection-hint')).toBeVisible();
+ await orderControl.click();
+ await page.locator('.ant-select-dropdown:visible').getByText('Thu thập lần đầu · Mới trước',{exact:true}).click();
+ await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+ await expect.poll(()=>Object.fromEntries(messageQuery)).toMatchObject({time_field:'collected_at',sort:'-collected_at',page:'1',
+  date_from:'2026-12-01T00:00:00+07:00',date_to:'2026-12-10T00:00:00+07:00'});
+ await page.screenshot({path:'../data/exports/message-filter-unified.png',fullPage:true});
+ for(const width of [390,320]){
+  await page.setViewportSize({width,height:1000});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await expect(orderControl).toBeVisible();
+ }
 });

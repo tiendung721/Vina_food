@@ -2,11 +2,11 @@
 // Semantic Kibana selectors are covered by the browser integration checks.
 export const analyticsTheme = `
 :root { color-scheme: light; font-family: Inter, 'Segoe UI', sans-serif; }
-html,body,#kibana-body { background:#F5F7FC !important; }
+html,body,#kibana-body { background:#FAF9F6 !important; }
 body { margin:0; }
 .application, .app-wrapper, .kbnAppWrapper, .dshDashboardViewportWrapper,
 .dshDashboardViewport, .dshLayout--viewing, .kbnGridWrapper {
- background:#F5F7FC !important; min-height:0 !important;
+ background:#FAF9F6 !important; min-height:0 !important;
 }
 .dshDashboardViewport { padding:0 !important; }
 .kbnGridWrapper { padding:0 !important; }
@@ -30,7 +30,7 @@ body { margin:0; }
 .kbnGrid > .kbnGridPanel:has(#panel-issues) { grid-column:span 4 !important; height:156px !important; }
 [data-test-subj='dashboardPanel'], .embPanel__hoverActionsAnchor { height:100% !important; min-width:0; }
 [data-test-subj='embeddablePanel'] {
- background:#FFF !important; border:1px solid #E5E9F2 !important;
+ background:#FFF !important; border:1px solid #EAE8E1 !important;
  border-radius:15px !important; box-shadow:0 2px 8px #28366A03 !important;
  overflow:hidden; padding:0 !important;
 }
@@ -47,7 +47,7 @@ body { margin:0; }
 #panel-trend .vega-bind label { width:auto; }
 #panel-trend select { border:1px solid #E5E9F2; border-radius:6px; padding:3px 7px; font:inherit; color:#344054; outline-color:#3478F6; }
 .vega-actions { display:none !important; }
-.vega-tooltip { border:1px solid #E5E9F2 !important; box-shadow:0 4px 18px #10182812 !important; border-radius:9px !important; }
+.vega-tooltip { border:1px solid #EAE8E1 !important; box-shadow:0 4px 18px #10182812 !important; border-radius:9px !important; }
 [data-test-subj='globalQueryBar'] { background:transparent !important; padding:0 !important; border:0 !important; }
 [data-test-subj='globalQueryBar']:not(:has([data-test-subj^='filter-badge'])) { display:none !important; }
 [data-test-subj='addFilter'], [data-test-subj='queryBarMenuPopover'] { display:none !important; }
@@ -71,5 +71,10 @@ body { margin:0; }
  .kbnGrid { grid-template-columns:minmax(0,1fr) !important; }
  .kbnGrid > .kbnGridPanel { grid-column:1 !important; }
  .kbnGrid > .kbnGridPanel:has([id]), .kbnGrid > .kbnGridPanel:has([id^='panel-kpi-']) { grid-column:1 !important; }
+ .kbnGrid > .kbnGridPanel:has(#panel-heatmap), .kbnGrid > .kbnGridPanel:has(#panel-senders),
+ .kbnGrid > .kbnGridPanel:has(#panel-quality), .kbnGrid > .kbnGridPanel:has(#panel-attention),
+ .kbnGrid > .kbnGridPanel:has(#panel-insights), .kbnGrid > .kbnGridPanel:has(#panel-issues) {
+  grid-column:1 / -1 !important;
+ }
 }
 `;

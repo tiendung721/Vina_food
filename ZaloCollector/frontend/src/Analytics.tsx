@@ -110,9 +110,9 @@ export default function Analytics({refresh=0}:{refresh?:number}){
  const connected=!!status?.enabled&&status.ready&&status.kibana_ready&&!error&&!frameError;
  const updated=status?.last_seen_at?new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(status.last_seen_at)):'—';
  return <div className="analytics-page" ref={container}>
-  <div className="analytics-heading"><div><h1>Tổng quan tin nhắn Zalo</h1><p className="analytics-subtitle">Theo dõi cuộc trao đổi, nắm bắt hoạt động của các nhóm Zalo.</p></div>
+  <div className="analytics-heading brand-hero"><div className="hero-copy"><div className="eyebrow">VNF1FLOUR / KHÔNG GIAN TIN NHẮN</div><h1>Tổng quan tin nhắn Zalo</h1><p className="analytics-subtitle">Theo dõi cuộc trao đổi, nắm bắt hoạt động của các nhóm Zalo.</p></div>
    <div className="analytics-actions"><Button icon={<ReloadOutlined/>} onClick={()=>{setAttempt(v=>v+1);if(frame.current?.contentWindow){setFrameReady(false);frame.current.contentWindow.location.reload();}}}>Làm mới</Button>
-    <Button className="analytics-fullscreen" aria-label={fullscreen?'Thoát toàn màn hình':'Trình chiếu'} icon={fullscreen?<FullscreenExitOutlined/>:<ExpandOutlined/>} onClick={async()=>{
+    <Button type="primary" className="analytics-fullscreen" aria-label={fullscreen?'Thoát toàn màn hình':'Trình chiếu'} icon={fullscreen?<FullscreenExitOutlined/>:<ExpandOutlined/>} onClick={async()=>{
      try{if(document.fullscreenElement)await document.exitFullscreen();else await container.current?.requestFullscreen();}catch{setFrameError('Trình duyệt chưa cho phép chế độ toàn màn hình.');}
     }}>{fullscreen?'Thoát toàn màn hình':'Trình chiếu'}</Button></div>
   </div>
@@ -126,7 +126,7 @@ export default function Analytics({refresh=0}:{refresh?:number}){
     options={groups.map(g=>({value:g.group_id,label:g.display_name}))}/>
    <Input aria-label="Lọc người gửi" className="analytics-sender" placeholder="Tìm người gửi" prefix={<SearchOutlined className="analytics-filter-icon"/>} allowClear value={sender} onChange={e=>setSender(e.target.value)}/>
    <Tooltip title="Chưa có dữ liệu phân loại AI để lọc."><Select aria-label="Lọc phân loại AI" className="analytics-ai" disabled placeholder="Phân loại AI · Chưa có"/></Tooltip>
-   <button className="analytics-clear" onClick={reset}>Đặt lại bộ lọc</button>
+   <button type="button" className="analytics-clear" onClick={reset}>Đặt lại bộ lọc</button>
   </div>
    <div className="analytics-status" role="status"><span className={'analytics-status-dot'+(error?' is-error':connected?'':' is-pending')}/><span>{error?'Lỗi kết nối':frameError?'Dashboard chưa sẵn sàng':connected?'Đã kết nối':'Đang kết nối'}</span>
     <span className="analytics-status-divider"/><span>Cập nhật {updated}</span><span className="analytics-status-divider"/><span>Tự động 15 giây</span></div>
