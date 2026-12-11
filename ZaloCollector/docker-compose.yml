@@ -2,6 +2,7 @@ name: vinafood-zalo
 services:
   mongo:
     image: mongo:8.0.16
+    entrypoint: ["bash", "/opt/vinafood/mongo-replica.sh"]
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Run setup_local.ps1}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Run setup_local.ps1}
@@ -10,6 +11,8 @@ services:
       MONGO_DB: ${MONGO_DB}
     volumes:
       - mongo_data:/data/db
+      - mongo_config:/data/configdb
+      - ./deployment/mongo-replica.sh:/opt/vinafood/mongo-replica.sh:ro
       - ./deployment/mongo-init.js:/docker-entrypoint-initdb.d/01-app.js:ro
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
@@ -20,8 +23,20 @@ services:
     restart: unless-stopped
     logging:
       options: {max-size: "10m", max-file: "3"}
+  mongo-replica-init:
+    image: mongo:8.0.16
+    entrypoint: ["mongosh", "--nodb", "--quiet", "/opt/vinafood/init.js"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    volumes:
+      - ./deployment/mongo-replica-init.js:/opt/vinafood/init.js:ro
+    depends_on:
+      mongo: {condition: service_healthy}
+    restart: on-failure
   api:
     image: vinafood-zalo-api:2.0.0
+    networks: [default, search]
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -36,8 +51,13 @@ services:
       VINAFOOD_COLLECTOR_TOKEN: ${VINAFOOD_COLLECTOR_TOKEN}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS}
+      SEARCH_ENABLED: ${SEARCH_ENABLED:-true}
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      ELASTICSEARCH_INDEX: vinafood-messages-v1
+      ELASTICSEARCH_ALIAS: vinafood-messages
     depends_on:
       mongo: {condition: service_healthy}
+      mongo-replica-init: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=4)"]
       interval: 10s
@@ -49,12 +69,14 @@ services:
       options: {max-size: "10m", max-file: "3"}
   web:
     image: vinafood-zalo-web:2.0.0
+    networks: [default, search]
     build:
       context: .
       dockerfile: frontend/Dockerfile
     ports: ["127.0.0.1:8080:80"]
     depends_on:
       api: {condition: service_healthy}
+      kibana: {condition: service_started}
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health/ready"]
       interval: 15s
@@ -63,5 +85,70 @@ services:
     restart: unless-stopped
     logging:
       options: {max-size: "10m", max-file: "3"}
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    mem_limit: 2g
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks: [search]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health?wait_for_status=yellow >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
+    restart: unless-stopped
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.7
+    environment:
+      NODE_OPTIONS: --max-old-space-size=1024
+    mem_limit: 1536m
+    volumes:
+      - ./deployment/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+      - kibana_data:/usr/share/kibana/data
+    networks: [search]
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5601/kibana/api/status >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+  search-worker:
+    image: vinafood-zalo-api:2.0.0
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "-m", "app.search_worker"]
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      MONGO_DB: ${MONGO_DB}
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      ELASTICSEARCH_INDEX: vinafood-messages-v1
+      ELASTICSEARCH_ALIAS: vinafood-messages
+      KIBANA_URL: http://kibana:5601/kibana
+    networks: [default, search]
+    depends_on:
+      mongo-replica-init: {condition: service_completed_successfully}
+      elasticsearch: {condition: service_healthy}
+    restart: unless-stopped
+    logging:
+      options: {max-size: "10m", max-file: "3"}
 volumes:
   mongo_data:
+  mongo_config:
+  elasticsearch_data:
+  kibana_data:
+networks:
+  search:
+    internal: true

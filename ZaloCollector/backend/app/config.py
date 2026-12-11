@@ -18,6 +18,10 @@ class Settings:
     collector_token: str = os.getenv("VINAFOOD_COLLECTOR_TOKEN", "")
     cookie_secure: bool = os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
     session_hours: int = int(os.getenv("SESSION_TTL_HOURS", "8"))
+    search_enabled: bool = os.getenv("SEARCH_ENABLED", "false").lower() == "true"
+    elasticsearch_url: str = os.getenv("ELASTICSEARCH_URL", "http://elasticsearch:9200")
+    elasticsearch_index: str = os.getenv("ELASTICSEARCH_INDEX", "vinafood-messages-v1")
+    elasticsearch_alias: str = os.getenv("ELASTICSEARCH_ALIAS", "vinafood-messages")
     group_id: str = "pws_demo"
     group_name: str = "Nhóm kiểm soát issue PWS (Tạm thời)"
 

@@ -1,5 +1,13 @@
 # Quyết định triển khai
 
+## Trang Tổng quan dùng Kibana — 09/12/2026
+
+Theo yêu cầu tiếp theo: thay toàn bộ nội dung Tổng quan cũ bằng dashboard Kibana, hiển thị ngay sau đăng nhập. Bỏ mục Thống kê Kibana riêng, dùng bộ lọc trong iframe và mở rộng vùng hiển thị. Tổng quan không gọi/poll các API thống kê, danh sách tin hay collector cũ; trạng thái đồng bộ do component dashboard theo dõi. Chức năng giám sát và xem nội dung vẫn ở các trang tương ứng. Giữ nguyên dashboard/saved objects đã lưu.
+
+## Bổ sung ngày 09/12/2026: Elasticsearch và Kibana
+
+Theo yêu cầu mới của chủ dự án: thêm Elasticsearch/Kibana và dashboard nhúng. Mở rộng tìm kiếm/thống kê, thay thế quyết định chỉ tìm literal bằng Mongo. Giữ nguyên thu văn bản, không AI/nhãn/phân loại/Redis. Mongo là dữ liệu chính; replica set một thành viên local cung cấp Change Streams cho một worker bulk có checkpoint. ES/Kibana 9.5.7 chỉ ở network nội bộ; Nginx xác minh phiên quản trị trước mọi đường dẫn `/kibana/`. Dashboard đếm theo `collected_at`, giờ Việt Nam; group label kèm mã để không gộp nhóm trùng tên. Chế độ literal, dữ liệu gốc, checkpoint thu tin và outbox giữ nguyên. Vận hành và giới hạn: [SEARCH_KIBANA.md](SEARCH_KIBANA.md).
+
 ## Bổ sung ngày 08/12/2026: thùng rác
 
 Theo yêu cầu mới của chủ dự án: xóa nhóm giữ toàn bộ tin cũ; tin và cấu hình nhóm được đưa vào thùng rác, khôi phục hoặc xóa vĩnh viễn tại đó. Không tự hết hạn. Khôi phục nhóm để theo dõi tắt. Purge tin xóa tài liệu nội dung khỏi MongoDB và dọn chọn lọc các bản Windows do Agent quản lý; biên nhận không chứa nội dung được giữ để chống tái nhập và không reset lượt lịch sử 50 tin. Đánh dấu rồi dọn thay cho thao tác xóa trực tiếp nhằm có khả năng khôi phục và xác nhận rõ số lượng. Backup nhị phân/bản xuất bên ngoài cần xử lý theo phạm vi trong [TRASH.md](TRASH.md); không báo hoàn tất local khi còn bản cần xử lý.

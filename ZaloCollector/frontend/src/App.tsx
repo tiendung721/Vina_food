@@ -1,10 +1,11 @@
 import {useEffect,useState,useCallback,useRef} from 'react';
-import {Alert,Button,Card,Col,Descriptions,Drawer,Empty,Form,Input,Layout,Menu,Modal,Row,Select,Space,Spin,Statistic,Table,Tag,Typography,message as toast} from 'antd';
+import {Alert,Button,Card,Descriptions,Drawer,Form,Input,Layout,Menu,Modal,Select,Space,Spin,Table,Tag,Typography,message as toast} from 'antd';
 import {AppstoreOutlined,MessageOutlined,CloudSyncOutlined,TeamOutlined,AuditOutlined,LogoutOutlined,ReloadOutlined,DownloadOutlined,LockOutlined,SearchOutlined,DeleteOutlined} from '@ant-design/icons';
 import {api,exportMessages,query,setCSRF} from './api/client';
 import type {Collector,ZaloMessage} from './types';
 import Groups from './Groups';
 import Trash from './Trash';
+import Analytics from './Analytics';
 const {Header,Sider,Content}=Layout;
 const formatTime=(v?:string|null)=>v?new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(v)):'—';
 const statusLabels:Record<string,string>={HEALTHY:'Đang thu thập',READY:'Sẵn sàng',DEGRADED:'Cần kiểm tra',STALE:'Mất tín hiệu tạm thời',OFFLINE:'Ngoại tuyến',NEVER_SEEN:'Chưa kết nối'};
@@ -28,7 +29,7 @@ function Login({onLogin}:{onLogin:(v:any)=>void}){
 }
 export default function App(){
  const [user,setUser]=useState<any>(null),[boot,setBoot]=useState(true),[page,setPage]=useState('overview');
- const [data,setData]=useState<any>({items:[],total:0}),[overview,setOverview]=useState<any>({}),[timeline,setTimeline]=useState<any[]>([]);
+ const [data,setData]=useState<any>({items:[],total:0});
  const [collectors,setCollectors]=useState<Collector[]>([]),[groups,setGroups]=useState<any[]>([]);
  const [groupOptions,setGroupOptions]=useState<any[]>([]),[selected,setSelected]=useState<React.Key[]>([]),[deleting,setDeleting]=useState(false);
  const [modal,modalHolder]=Modal.useModal();const [notice,noticeHolder]=toast.useMessage();
@@ -39,7 +40,7 @@ export default function App(){
  const login=useCallback((u:any)=>{setCSRF(u.csrf_token);setUser(u);},[]);
  useEffect(()=>{api('/auth/me').then(login).catch(()=>{}).finally(()=>setBoot(false));const expire=()=>{setUser(null);setCSRF('');};window.addEventListener('session-expired',expire);return()=>window.removeEventListener('session-expired',expire);},[login]);
  useEffect(()=>{
-  if(!user)return; let active=true;let inFlight=false;let controller:AbortController|null=null;
+  if(!user||page==='overview')return; let active=true;let inFlight=false;let controller:AbortController|null=null;
   async function load(){
    if(document.hidden||inFlight)return;inFlight=true;controller?.abort();controller=new AbortController();
    const read=(path:string)=>api(path,{signal:controller!.signal});
@@ -47,19 +48,18 @@ export default function App(){
    try{
     const suffix='?'+query(params);
     const [cs,gs]=await Promise.all([read('/collectors'),read('/groups')]);
-    let result:any={};let stats:any={};let times:any=[];
-    if(page==='overview'){[stats,times]=await Promise.all([read('/statistics/overview'+suffix),read('/statistics/timeline'+suffix)]);result=await read('/messages?'+query({...params,page:1,page_size:5}));}
-    else if(page==='messages')result=await read('/messages'+suffix);
+    let result:any={};
+    if(page==='messages')result=await read('/messages'+suffix);
     else if(page==='events')result=await read('/system/events?'+query({page:params.page,code:params.code,severity:params.severity,date_from:params.date_from,date_to:params.date_to}));
     else if(page==='audit')result=await read('/audit-logs?'+query({page:params.page,actor:params.actor,action:params.action,date_from:params.date_from,date_to:params.date_to}));
-    if(active&&sequence===requestSequence.current){setCollectors(cs.items);setGroups(gs.items);setGroupOptions(gs.options||gs.items);setData(result);setOverview(stats);setTimeline(times.items||[]);setError('');
+    if(active&&sequence===requestSequence.current){setCollectors(cs.items);setGroups(gs.items);setGroupOptions(gs.options||gs.items);setData(result);setError('');
      setSelected(ids=>ids.filter(id=>(result.items||[]).some((row:any)=>row.id===id)));
      if(page==='messages'&&!result.items.length&&result.total>0&&params.page>1)setParams(p=>({...p,page:p.page-1}));
     }
    }catch(e){if(active&&sequence===requestSequence.current&&(e as Error).name!=='AbortError')setError((e as Error).message);}
    finally{inFlight=false;if(active&&sequence===requestSequence.current)setLoading(false);}
   }
-  load();const timer=setInterval(load,2000);return()=>{active=false;controller?.abort();clearInterval(timer);};
+  load();const timer=setInterval(load,(params.q||params.sender)?10000:2000);return()=>{active=false;controller?.abort();clearInterval(timer);};
  },[user,page,params,refresh]);
  const change=(values:Record<string,any>)=>{setSelected([]);setParams(p=>({...p,...values,page:1}));};
  const trashMessages=(ids:React.Key[])=>modal.confirm({title:'Đưa '+ids.length+' tin nhắn vào thùng rác?',
@@ -79,6 +79,8 @@ export default function App(){
  pageSizeOptions:[10,25,50,100],onChange:(page,page_size)=>{setSelected([]);setParams(p=>({...p,page,page_size}));}}} scroll={{x:850}}/>;
  const filterBar=<div className="filters">
  <Input.Search placeholder="Tìm trong nội dung tin nhắn…" allowClear enterButton={<SearchOutlined/>} onSearch={(q)=>change({q})} style={{width:300}}/>
+ <Select aria-label="Cách tìm nội dung" value={params.search_mode||'all'} onChange={search_mode=>change({search_mode})} style={{width:180}} options={[
+ {value:'all',label:'Đủ từ · có/không dấu'},{value:'phrase',label:'Đúng cụm từ'},{value:'literal',label:'Chứa nguyên chuỗi'}]}/>
  <Input placeholder="Người gửi" value={params.sender||''} allowClear onChange={e=>change({sender:e.target.value})} style={{width:170}}/>
  <Select aria-label="Lọc nhóm" placeholder="Tất cả nhóm" allowClear value={params.group_id} onChange={group_id=>change({group_id})} style={{minWidth:230}}
  options={groupOptions.map(g=>({value:g.group_id,label:g.display_name}))}/>
@@ -89,8 +91,6 @@ export default function App(){
  </div>;
  if(boot)return <div className="boot"><Spin size="large"/></div>;
  if(!user)return <Login onLogin={login}/>;
- const pending=collectors.reduce((n,c)=>n+(c.heartbeat?.outbox_pending||0),0);
- const dead=collectors.reduce((n,c)=>n+(c.heartbeat?.outbox_dead_letter||0),0);
  return <Layout className="app-layout">{modalHolder}{noticeHolder}<Sider width={240} breakpoint="lg" collapsedWidth={70}>
  <div className="brand"><span className="brand-icon">V</span><div><strong>VINAFOOD</strong><small>Zalo Collector</small></div></div>
  <div className="nav-caption">KHÔNG GIAN LÀM VIỆC</div><Menu mode="inline" theme="dark" selectedKeys={[page]} items={menus.map(item=>({...item,'aria-label':item.label}))} onClick={e=>{setPage(e.key);setSelected([]);setParams({page:1,page_size:25,time_field:'last_collected_at',sort:'-last_collected_at'});}}/>
@@ -98,23 +98,12 @@ export default function App(){
  <Layout><Header className="header"><span className="header-label">Không gian tin nhắn</span><Space><Tag color="cyan">Giờ Việt Nam</Tag><span>{user.username}</span>
  <Button icon={<LockOutlined/>} title="Đổi mật khẩu" aria-label="Đổi mật khẩu" onClick={()=>setPasswordOpen(true)}/>
  <Button icon={<LogoutOutlined/>} onClick={async()=>{try{await api('/auth/logout',{method:'POST'});setUser(null);setCSRF('');}catch(e){toast.error((e as Error).message);}}}>Đăng xuất</Button></Space></Header>
- <Content className="content"><div className="page-heading"><div><div className="eyebrow">VINAFOOD / {titles[page].toLocaleUpperCase('vi')}</div><h1>{titles[page]}</h1>
- <p className="muted">{page==='overview'?'Theo dõi tin nhắn và tình trạng kết nối của bộ thu.':'Dữ liệu được tải từ hệ thống và cập nhật mỗi 2 giây khi trang đang mở.'}</p></div>
- <Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>setRefresh(v=>v+1)}>Làm mới</Button></div>
- {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setRefresh(v=>v+1)}>Thử lại</Button>} style={{marginBottom:20}}/>}
- {(page==='overview'||page==='messages')&&filterBar}
- {page==='overview'&&<><Row gutter={[16,16]} className="stats"><Col xs={24} sm={12} xl={6}><Card><Statistic title="Tổng tin theo bộ lọc" value={overview.total??'—'}/><span className="stat-note">Bản ghi duy nhất đã lưu trên server</span></Card></Col>
- <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tin hôm nay theo bộ lọc" value={overview.today??'—'}/><span className="stat-note">Theo trường thời gian đang chọn</span></Card></Col>
- <Col xs={24} sm={12} xl={6}><Card><Statistic title="Chờ đồng bộ" value={pending}/><span className="stat-note">Tại heartbeat gần nhất của Agent</span></Card></Col>
- <Col xs={24} sm={12} xl={6}><Card><Statistic title="Lỗi gửi cần xử lý" value={dead}/><span className="stat-note">Dữ liệu vẫn được giữ tại máy thu</span></Card></Col></Row>
- <Row gutter={[20,20]}><Col xs={24} xl={15}><Card title="Số tin theo ngày" extra={<span className="muted">Tối đa 366 ngày hiển thị</span>}>
- {timeline.length?<div className="timeline">{timeline.map(t=><div className="timeline-row" key={t.date||'null'}><span>{t.date||'Thiếu thời gian'}</span><div className="bar-track"><div className="bar" style={{width:(t.count/Math.max(...timeline.map(x=>x.count))*100)+'%'}}/></div><strong>{t.count}</strong></div>)}</div>:<Empty description="Chưa có tin trong khoảng thời gian này"/>}
- <p className="muted">Mặc định biểu đồ hiển thị 30 ngày gần nhất. Tin thiếu thời gian: {overview.missing_time??0}.</p></Card></Col>
- <Col xs={24} xl={9}><Card title="Kết nối bộ thu">{collectors.map(c=><div className="collector-summary" key={c.collector_id}><Space><CloudSyncOutlined/><strong>{c.collector_id}</strong></Space>
- <Tag color={statusColors[c.status]}>{statusLabels[c.status]}</Tag><p className="muted">Quét cuối: {formatTime(c.runtime?.last_scan_at||c.heartbeat?.last_scan_at)}</p>
- {c.heartbeat?.last_error_code&&<Alert type="warning" message={c.heartbeat.last_error_code}/>}</div>)}</Card></Col></Row>
- <Card className="section-card" title="Tin nhắn thu thập gần đây" extra={<Button type="link" onClick={()=>setPage('messages')}>Xem danh sách</Button>}>{msgTable(true)}</Card>
- <p className="updated">Cập nhật số liệu: {formatTime(overview.updated_at)}</p></>}
+ <Content className={'content'+(page==='overview'?' content-overview':'')}>{page!=='overview'&&<div className="page-heading"><div><div className="eyebrow">VINAFOOD / {titles[page].toLocaleUpperCase('vi')}</div><h1>{titles[page]}</h1>
+ <p className="muted">{page==='overview'?'Thống kê tin nhắn, lọc dữ liệu và theo dõi xu hướng trên dashboard Kibana.':(params.q||params.sender)?'Kết quả tìm kiếm tự cập nhật mỗi 10 giây.':'Dữ liệu được tải từ hệ thống và cập nhật mỗi 2 giây khi trang đang mở.'}</p></div>
+ <Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>setRefresh(v=>v+1)}>Làm mới</Button></div>}
+ {page!=='overview'&&error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setRefresh(v=>v+1)}>Thử lại</Button>} style={{marginBottom:20}}/>}
+ {page==='messages'&&filterBar}
+ {page==='overview'&&<Analytics refresh={refresh}/>}
  {page==='messages'&&<Card title={'Danh sách · '+(data.total??0)+' tin'} extra={<Space><Select aria-label="Sắp xếp" value={params.sort} onChange={sort=>change({sort})} style={{width:210}} options={[
  {value:'-last_collected_at',label:'Thu gần nhất: mới trước'},{value:'last_collected_at',label:'Thu gần nhất: cũ trước'},{value:'-received_at',label:'Server nhận: mới trước'},{value:'received_at',label:'Server nhận: cũ trước'},{value:'-sent_at_candidate',label:'Giờ gửi ứng viên: mới trước'}]}/>
  <Button icon={<DownloadOutlined/>} onClick={async()=>{try{const truncated=await exportMessages(params);toast[truncated?'warning':'success'](truncated?'Đã xuất tối đa 10.000 tin. Hãy thu hẹp bộ lọc để lấy đầy đủ.':'Đã xuất dữ liệu JSONL.');}catch(e){toast.error((e as Error).message);}}}>Xuất JSONL</Button></Space>}>

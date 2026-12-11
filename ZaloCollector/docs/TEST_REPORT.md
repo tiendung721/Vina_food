@@ -1,5 +1,23 @@
 # Báo cáo kiểm thử
 
+## Thay trang Tổng quan bằng Kibana — 09/12/2026
+
+Đã thay giao diện Tổng quan cũ bằng dashboard Kibana ngay sau đăng nhập, bỏ mục Thống kê Kibana riêng và các truy vấn/poll tổng quan cũ. Khung hiển thị dùng chiều rộng trang, thanh trạng thái gọn, bộ lọc trong Kibana và nút mở trình chỉnh sửa. Cập nhật hướng dẫn sử dụng.
+
+Kiểm tra sau thay đổi: **72 Python PASS** (27 integration mặc định SKIP), **26 JavaScript PASS**, frontend production/Docker web build PASS; **8 browser PASS** gồm 6 luồng quản trị giả lập, 1 luồng xem tin quét lại và 1 luồng Tổng quan Kibana thực. Ca Tổng quan xác nhận mở ngay sau login, không còn mục menu/trường lọc cũ, không phát request thống kê/tin cũ, đủ 4 panel, tổng khớp Mongo, không pageerror và logout chặn Kibana. Đã xem screenshot `data/exports/kibana-dashboard.png` và cập nhật web container local; các dịch vụ hiện healthy. Không thay backend, dữ liệu hay luồng PAD trong lượt chỉnh giao diện này.
+
+## Elasticsearch và Kibana — 09/12/2026
+
+Đã triển khai local ES/Kibana 9.5.7, Mongo replica set một thành viên và worker Change Streams. Đã kiểm tra cả nâng cấp trên volume Mongo đang có và khởi tạo Mongo/replica set từ volume trống trong Compose project tạm; project tạm đã được dọn sau kiểm tra. Mongo/API/web/ES/Kibana healthy, worker chạy.
+
+Kết quả: **72 Python unit PASS**, **13 API/Mongo integration PASS** trong database tạm, **3 Mongo CDC/Elasticsearch integration PASS** trong database/index tạm, **26 JavaScript PASS**, **6 browser managed PASS**, **1 browser Kibana PASS**. Frontend production build và Docker API/web build PASS. Không chạy 11 integration legacy vào database thật. Có cảnh báo dependency Starlette/httpx và kích thước bundle frontend; không có lỗi build.
+
+Các ca ES kiểm tra: tìm không dấu/đúng cụm, người gửi, nhóm/ngày, thống kê/export cùng bộ lọc, giới hạn phân trang, thu lại không tăng số tin và giữ thời điểm thu đầu, xóa/khôi phục/purge, hydrate Mongo khi index còn trễ, replay không hồi sinh tin, bulk thất bại giữ checkpoint, retry không tạo bản trùng, đối soát bản mồ côi và dựng lại index bị mất. Browser thực xác nhận bốn panel, tổng số khớp Mongo với cùng khoảng thời gian, không có pageerror, chưa đăng nhập/logout đều bị chặn ở đường dẫn Kibana.
+
+Đã backup Mongo và khôi phục thử thành công trước chuyển đổi. Công cụ kiểm chứng backup được sửa để so sánh indexes theo tên: thứ tự tạo index khi restore không phản ánh thay đổi dữ liệu. Sau triển khai, số tin vẫn **52**, hash nội dung/timestamps và indexes của collection messages khớp bản restore đã xác minh. Không sửa raw/audit, checkpoint hay outbox Windows. Screenshot local ở `data/exports/kibana-dashboard.png` (không đưa vào Git).
+
+Giới hạn: cấu hình local một node, chưa benchmark tải lớn/HA; tìm kiếm/thống kê nhất quán sau đồng bộ. Không nghiệm thu thêm PAD/Zalo thật trong thay đổi này. Vận hành và quyền truy cập: [SEARCH_KIBANA.md](SEARCH_KIBANA.md).
+
 Ngày: 26/11/2026, giờ Việt Nam. Nguồn kiểm thử là dữ liệu giả lập tự tạo; không đọc hội thoại thật trong phiên triển khai này.
 
 ## Môi trường
@@ -154,3 +172,30 @@ Các ca mới kiểm tra 50 → thêm 3 → thêm 2 theo đúng mốc 120 giây 
 Mongo kiểm thử chạy trong container tạm với tmpfs, port loopback 27019, URI riêng qua `VINAFOOD_TEST_MONGO_URI`; mỗi test tạo/xóa database tên ngẫu nhiên. Không khởi động lại các container demo đã dừng, không chạy Agent thật và không sửa DB/checkpoint hội thoại thật. Chỉ bổ sung cấu hình local mặc định 120 giây và sinh file flow để dán.
 
 **Chưa nghiệm thu trên PAD Designer/Zalo thật:** thay Main của flow một lần, bảo đảm Run URL không cần xác nhận và kiểm tra tự chạy/dừng qua hai chu kỳ thật. Parser PASS không chứng minh import/action/runtime PASS. File đã chuẩn bị: `data/exports/pad_managed/Zalo_Multi_Group_Common.robin.txt`; hướng dẫn tại [MULTI_GROUP_PAD.md](MULTI_GROUP_PAD.md).
+
+### Dashboard Kibana theo UI Reference — 09/12/2026
+
+Dashboard Tổng quan được thay bằng 13 panel Vega trên Kibana 9.5.7: 4 KPI, phân bổ nhóm, xu hướng giờ/ngày/tuần/tháng, phân loại AI, heatmap, top người gửi, chất lượng dữ liệu và 3 panel thông tin nghiệp vụ. Giao diện sáng, lưới 12 cột, card trắng bo góc, icon pastel và biểu đồ dùng dữ liệu Elasticsearch hiện tại. Sidebar, header chung và các trang nghiệp vụ giữ nguyên.
+
+Phần AI/phân loại, ưu tiên và trạng thái xử lý hiện dùng empty state vì mapping không có các trường tương ứng. Không thêm AI, trường dữ liệu, backend API hoặc dữ liệu mẫu vào hệ thống. Heatmap tính theo lần thu đầu ở Việt Nam; giờ gửi được ghi rõ là ứng viên. Không hiển thị phần trăm so kỳ trước khi chưa có dữ liệu so sánh.
+
+Kiểm tra hoàn tất:
+
+- **72 Python PASS**, 27 integration mặc định SKIP; chạy riêng **13 API/Mongo integration PASS** và **3 Elasticsearch/CDC integration PASS**, đều dùng database/index tạm. 11 integration legacy không chạy vào dữ liệu hiện tại.
+- **29 frontend unit/DOM PASS**; TypeScript và Vite production build PASS.
+- **9 browser PASS**: 6 luồng quản trị dùng API fixture, 1 ca thời gian quét lại dùng fixture, 1 luồng xem/tìm/chi tiết/xuất dữ liệu và 1 ca Dashboard Kibana dùng dịch vụ đang chạy. Không thêm hội thoại thử vào database ứng dụng.
+- Dashboard kiểm tra đủ 13 SVG, tổng số khớp API thống kê, lựa chọn nhóm thật, tên người gửi chứa dấu nháy/ký tự đặc biệt, tập rỗng, khoảng ngày tùy chọn theo UTC+7, click người gửi/donut/heatmap, kết hợp bộ lọc nhóm + người gửi + thời gian, đặt lại bộ lọc và trình chiếu.
+- Xác nhận auto-refresh 15 giây thực sự render lại biểu đồ trong cùng document iframe; kiểm tra không xuất hiện lỗi JavaScript hoặc giá trị trục thời gian NaN. Các signal KPI không được giữ lại từ tập dữ liệu cũ; chỉ lựa chọn độ phân giải của biểu đồ xu hướng được giữ qua refresh.
+- Kiểm tra kích thước 1920×1080 và 2560×1440, không tràn ngang; ảnh tại `data/exports/kibana-dashboard-1920.png` và `data/exports/kibana-dashboard-2560.png`. Đã xem ảnh và đối chiếu bố cục/màu sắc với reference; nội dung AI dùng trạng thái thiếu dữ liệu thay cho biểu đồ minh họa.
+
+Script `scripts/redesign_dashboard.py` xuất saved objects hiện tại vào `data/backups/kibana/` trước khi import thiết kế mới, giữ data view cũ. Worker vẫn không ghi đè dashboard đã tồn tại khi khởi động. Chỉ áp cấu hình biểu đồ và frontend; không chạy PAD, không thay collector/checkpoint, MongoDB hay Elasticsearch mapping. Đây là kiểm chứng giao diện/dữ liệu thống kê, không phải nghiệm thu PAD/Zalo thật.
+
+### Sửa phiên xem vẫn giữ Dashboard cũ — 09/12/2026
+
+Ảnh người dùng cho thấy frontend mới nhưng iframe vẫn là bố cục 4 panel. Kiểm tra trực tiếp xác nhận saved object trên máy chủ đã có 13 panel, trong khi image API/search-worker đang chạy vẫn đóng gói template 4 panel. Kiểm thử bổ sung tái hiện việc phiên đã mở bố cục cũ tiếp tục giữ 4 panel sau thao tác tải lại/đổi link; các ca mở trình duyệt mới trước đó chưa bao phủ tình huống này.
+
+Đã chuyển Dashboard sang ID theo phiên bản `vinafood-messages-overview-premium-v1`, khởi tạo lại iframe khi đổi ID, ép chế độ xem và kiểm tra đủ 13 ID panel trước khi đánh dấu sẵn sàng. URL nhúng đổi document path sang `/kibana/app/dashboards/` để phiên đang dùng bundle cũ cũng điều hướng document thay vì chỉ đổi hash. Script migration sao lưu Dashboard trước khi tạo ID mới. Rebuild image API/web và recreate cả API, worker, web; không thay nghiệp vụ tìm kiếm/thu thập hoặc mapping.
+
+Kiểm tra sau sửa: **72 Python PASS**, **13 API/Mongo integration PASS**, **3 Elasticsearch/CDC integration PASS**, **32 frontend unit/DOM PASS**, production Docker builds PASS. **2 browser PASS** gồm ca Dashboard đầy đủ và ca nâng cấp trong cùng phiên: mở fixture bố cục 4 panel dùng biểu đồ cũ, kiểm tra cảnh báo, nhận bản mới đủ 13 SVG, xác nhận iframe cũ đã được thay còn document website giữ nguyên, tải lại trong cùng browser context vẫn đủ 13 panel. Fixture saved object được xóa sau kiểm tra, không tạo hội thoại thử.
+
+Sau recreate, đọc trực tiếp runtime worker và saved object đều xác nhận cùng ID mới, template/saved layout cùng 13 panel; Elasticsearch vẫn có 52 tin. Ảnh kiểm chứng phiên cũ chuyển sang bản mới: `data/exports/kibana-dashboard-upgrade-existing-session.png`. Đây vẫn là kiểm chứng Dashboard, không chạy PAD/Zalo thật.

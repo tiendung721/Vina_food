@@ -27,7 +27,7 @@ def server():
     values=dotenv_values(ROOT/'.env')
     if values.get('APP_ENV')!='development':pytest.skip('Isolated local tests require development configuration')
     username=quote(values['MONGO_ROOT_USERNAME'],safe='');password=quote(values['MONGO_ROOT_PASSWORD'],safe='')
-    uri=os.getenv('VINAFOOD_TEST_MONGO_URI') or f'mongodb://{username}:{password}@127.0.0.1:27018/?authSource=admin'
+    uri=os.getenv('VINAFOOD_TEST_MONGO_URI') or f'mongodb://{username}:{password}@127.0.0.1:27018/?authSource=admin&directConnection=true'
     client=pymongo.MongoClient(uri,tz_aware=True,serverSelectionTimeoutMS=3000)
     try: client.admin.command('ping')
     except pymongo.errors.PyMongoError:

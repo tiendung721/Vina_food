@@ -19,6 +19,8 @@ from .repositories.mongo import Repository, public
 from .group_management import register_group_routes
 from .trash import register_trash_routes
 from .recovery import register_recovery_routes
+from .search import Search, SearchUnavailable, query_body
+from .search_routes import register_search_routes, require_search_ready
 
 class Login(StrictModel):
     username: str = Field(min_length=1, max_length=100)
@@ -38,7 +40,9 @@ def create_app(settings=None):
         r = Repository(settings)
         r.initialize()
         app.state.repo = r
+        app.state.search = Search(settings) if settings.search_enabled else None
         yield
+        if app.state.search: app.state.search.close()
         r.client.close()
     app = FastAPI(title="Vinafood Zalo Collector", version="2.0.0", lifespan=lifespan,
                   docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -72,6 +76,9 @@ def create_app(settings=None):
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
         return error(request, 422, "INVALID_SCHEMA")
+    @app.exception_handler(SearchUnavailable)
+    async def search_error(request, exc):
+        return error(request, 503, "SEARCH_UNAVAILABLE")
     def repo(request: Request):
         return request.app.state.repo
     def admin(request: Request, r=Depends(repo)):
@@ -101,6 +108,7 @@ def create_app(settings=None):
         return bool(group and (group.get('collector_id')==c['collector_id'] or gid in c['allowed_group_ids']))
     register_group_routes(app, admin, collector, repo)
     register_recovery_routes(app, admin, collector, repo)
+    register_search_routes(app, admin, repo, settings)
     @app.get("/health/live")
     def live(): return {"status":"live"}
     @app.get("/health/ready")
@@ -171,6 +179,7 @@ def create_app(settings=None):
         return {"ok":True,"server_time":iso()}
     def filters(request):
         p=request.query_params; q={'deleted_at':None}
+        if p.get('search_mode','all') not in ('all','phrase','literal'): fail(422,'INVALID_SEARCH_MODE')
         for key in ("group_id","collector_id"):
             if p.get(key):
                 if len(p[key])>100: fail(422,"INVALID_FILTER")
@@ -193,16 +202,62 @@ def create_app(settings=None):
         if bounds: q[tf]=bounds
         return q,tf
     register_trash_routes(app,admin,collector,repo,filters)
+    def use_search(request):
+        return bool(settings.search_enabled and request.query_params.get('search_mode')!='literal'
+                    and (request.query_params.get('q') or request.query_params.get('sender')))
+    def search_sort(sort):
+        field=sort.lstrip('-'); direction='desc' if sort.startswith('-') else 'asc'
+        if field=='sender_name': field='sender_name.keyword'
+        return [{field:{'order':direction,'missing':'_last'}},{'message_id':direction}]
+    def search_rows(request,r,q,sort,page,page_size):
+        require_search_ready(r)
+        if page*page_size>10000: fail(422,'SEARCH_PAGE_LIMIT')
+        result=request.app.state.search.find(query_body(q,request.query_params),search_sort(sort),page_size,(page-1)*page_size)
+        hits=result['hits']['hits']
+        ids=[ObjectId(hit['_id']) for hit in hits if ObjectId.is_valid(hit['_id'])]
+        # Resolve current Mongo state so a delayed index cannot expose deleted text.
+        rows={str(row['_id']):public(row) for row in r.messages.find({'_id':{'$in':ids},'deleted_at':None,'permanent_deleting':{'$ne':True}})}
+        return {'items':[rows[hit['_id']] for hit in hits if hit['_id'] in rows],
+                'total':result['hits']['total']['value'],'page':page,'page_size':page_size,
+                'search_engine':'elasticsearch','total_is_eventual':True}
     @app.get("/api/v1/messages")
     def messages(request: Request,page:int=Query(1,ge=1,le=10000),page_size:int=Query(25,ge=1,le=100),
                  s=Depends(admin),r=Depends(repo)):
         q,_=filters(request); sort=request.query_params.get("sort","-last_collected_at")
         if sort.lstrip("-") not in {"received_at","collected_at","last_collected_at","sent_at_candidate","sender_name"}: fail(422,"INVALID_SORT")
+        if use_search(request): return search_rows(request,r,q,sort,page,page_size)
         direction=-1 if sort.startswith("-") else 1
         cursor=r.messages.find(q).sort([(sort.lstrip("-"),direction),("_id",direction)]).skip((page-1)*page_size).limit(page_size).max_time_ms(5000)
         return {"items":[public(v) for v in cursor],"total":r.messages.count_documents(q,maxTimeMS=5000),"page":page,"page_size":page_size}
     @app.get("/api/v1/messages/export")
     def export(request: Request,limit:int=Query(10000,ge=1,le=10000),s=Depends(admin),r=Depends(repo)):
+        if use_search(request):
+            q,_=filters(request); require_search_ready(r)
+            search=request.app.state.search
+            result=search.aggregate(query_body(q,request.query_params),{})
+            total=result['hits']['total']['value']
+            r.audit(s['username'],'EXPORT_MESSAGES',details={'limit':limit,'matching_count':total,'engine':'elasticsearch'})
+            pit=search.request('POST','/'+search.alias+'/_pit',params={'keep_alive':'1m'})['id']
+            def search_stream():
+                nonlocal pit
+                after=None; emitted=0
+                try:
+                    while emitted<limit:
+                        result=search.find(query_body(q,request.query_params),search_sort('-received_at'),min(100,limit-emitted),after=after,pit=pit)
+                        pit=result.get('pit_id',pit); hits=result['hits']['hits']
+                        if not hits:break
+                        ids=[ObjectId(h['_id']) for h in hits if ObjectId.is_valid(h['_id'])]
+                        rows={str(row['_id']):row for row in r.messages.find({'_id':{'$in':ids},'deleted_at':None,'permanent_deleting':{'$ne':True}})}
+                        for hit in hits:
+                            if hit['_id'] in rows:
+                                emitted+=1
+                                yield json.dumps(public(rows[hit['_id']]),ensure_ascii=False,default=lambda v:iso(v))+'\n'
+                        after=hits[-1]['sort']
+                finally:
+                    search.request('DELETE','/_pit',json={'id':pit})
+            return StreamingResponse(search_stream(),media_type='application/x-ndjson',headers={
+                'Content-Disposition':'attachment; filename="vinafood-messages.jsonl"',
+                'X-Export-Limit':str(limit),'X-Matching-Count':str(total)})
         q,_=filters(request); total=r.messages.count_documents(q,maxTimeMS=5000)
         r.audit(s["username"],"EXPORT_MESSAGES",details={"limit":limit,"matching_count":total})
         def stream():
@@ -223,6 +278,13 @@ def create_app(settings=None):
     def overview(request: Request,s=Depends(admin),r=Depends(repo)):
         q,tf=filters(request)
         today=utcnow().astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).replace(hour=0,minute=0,second=0,microsecond=0)
+        if use_search(request):
+            require_search_ready(r)
+            result=request.app.state.search.aggregate(query_body(q,request.query_params),{
+                'today':{'filter':{'range':{tf:{'gte':iso(today),'lt':iso(today+timedelta(days=1))}}}},
+                'missing_time':{'missing':{'field':tf}}})
+            return {'total':result['hits']['total']['value'],'today':result['aggregations']['today']['doc_count'],
+                    'missing_time':result['aggregations']['missing_time']['doc_count'],'time_field':tf,'updated_at':iso()}
         return {"total":r.messages.count_documents(q,maxTimeMS=5000),
             "today":r.messages.count_documents({"$and":[q,{tf:{"$gte":today,"$lt":today+timedelta(days=1)}}]},maxTimeMS=5000),
             "missing_time":r.messages.count_documents({"$and":[q,{tf:None}]},maxTimeMS=5000),
@@ -231,6 +293,12 @@ def create_app(settings=None):
     def timeline(request: Request,s=Depends(admin),r=Depends(repo)):
         q,tf=filters(request)
         if tf not in q: q[tf]={"$gte":utcnow()-timedelta(days=30)}
+        if use_search(request):
+            require_search_ready(r)
+            result=request.app.state.search.aggregate(query_body(q,request.query_params),{'timeline':{'date_histogram':{
+                'field':tf,'calendar_interval':'day','time_zone':'Asia/Ho_Chi_Minh','format':'yyyy-MM-dd','min_doc_count':1}}})
+            return {'items':[{'date':x['key_as_string'],'count':x['doc_count']} for x in result['aggregations']['timeline']['buckets'][:366]],
+                    'time_field':tf,'max_buckets':366}
         data=list(r.messages.aggregate([{"$match":q},{"$group":{"_id":{"$dateToString":{
             "format":"%Y-%m-%d","date":"$"+tf,"timezone":"Asia/Ho_Chi_Minh"}},"count":{"$sum":1}}},
             {"$sort":{"_id":1}},{"$limit":366}],maxTimeMS=5000))

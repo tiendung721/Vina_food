@@ -11,7 +11,11 @@ const messages: Record<string,string> = {
  CONFIG_CHANGED_RETRY:'Cấu hình vừa thay đổi. Hãy làm mới và thử lại.',COLLECTOR_NOT_FOUND:'Máy thu không tồn tại hoặc đang bị vô hiệu hóa.',
  GROUP_ALREADY_REGISTERED:'Nhóm Zalo này đã được đăng ký cho máy thu. Hãy sử dụng cấu hình nhóm đã có.',
  RECOVERY_ALREADY_PENDING:'Nhóm đang có yêu cầu thu lại. Hãy chờ yêu cầu hiện tại hoàn tất.',
- RECOVERY_SELECTION_CHANGED:'Danh sách tin đã thay đổi. Hãy làm mới và chọn lại.'
+ RECOVERY_SELECTION_CHANGED:'Danh sách tin đã thay đổi. Hãy làm mới và chọn lại.',
+ SEARCH_UNAVAILABLE:'Dịch vụ tìm kiếm tạm thời chưa sẵn sàng. Hãy thử lại sau.',
+ SEARCH_SYNC_PENDING:'Dữ liệu tìm kiếm đang đồng bộ. Hãy thử lại sau vài giây.',
+ SEARCH_PAGE_LIMIT:'Hãy thu hẹp bộ lọc để xem kết quả trong 10.000 tin đầu.',
+ INVALID_SEARCH_MODE:'Cách tìm kiếm chưa hợp lệ.'
 };
 export async function api<T=any>(path:string, options:RequestInit = {}):Promise<T> {
  const headers = new Headers(options.headers);

@@ -1,5 +1,9 @@
 # Vinafood Zalo Collector
 
+## Tìm kiếm Elasticsearch và thống kê Kibana
+
+Đã tích hợp tìm đủ từ/cụm có dấu hoặc không dấu; trang **Tổng quan** hiển thị trực tiếp dashboard Kibana sau đăng nhập. Khởi động bằng `docker compose up -d --build`, mở Dashboard và dùng tài khoản quản trị hiện tại. Hướng dẫn sử dụng, ý nghĩa biểu đồ, đồng bộ và phục hồi: [SEARCH_KIBANA.md](docs/SEARCH_KIBANA.md).
+
 ## Bộ thu nhiều nhóm bằng một flow PAD chung
 
 Admin có thể bật/tắt theo dõi bất cứ lúc nào, kể cả khi máy thu chưa chạy hoặc nhóm chưa xác minh. `run_agent.bat` chạy nền ở chế độ `managed`, tự khởi chạy một lượt PAD mỗi 120 giây. Lượt đầu lấy tối đa 50 tin văn bản gần nhất; các lượt sau chỉ thu tin mới từ checkpoint đã lưu, rồi kết thúc flow. Bật lại tiếp tục checkpoint và thu bù tin trong thời gian tắt. Không chạy chồng các lượt.

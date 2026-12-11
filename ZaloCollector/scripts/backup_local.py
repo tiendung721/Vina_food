@@ -19,7 +19,7 @@ def manifest(database):
       const c=d.getCollection(name);const rows=c.find().sort({_id:1}).toArray();
       result[name]={count:rows.length,hash:crypto.createHash('sha256').update(EJSON.stringify(rows)).digest('hex'),
         indexes:c.getIndexes().map(x=>({name:x.name,key:x.key,unique:x.unique||false,
-          partialFilterExpression:x.partialFilterExpression||null,expireAfterSeconds:x.expireAfterSeconds??null}))};
+          partialFilterExpression:x.partialFilterExpression||null,expireAfterSeconds:x.expireAfterSeconds??null})).sort((a,b)=>a.name.localeCompare(b.name))};
     } print(JSON.stringify(result));""" % json.dumps(database)
     command='mongosh --quiet --host localhost --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /dev/stdin'
     output=run(["exec","-T","mongo","sh","-c",command],script)

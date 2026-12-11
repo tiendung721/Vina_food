@@ -1,5 +1,7 @@
 # API của bộ thu
 
+Mở rộng ngày 09/12/2026: `search_mode=all|phrase|literal` (mặc định `all`), hỗ trợ không dấu ở `all`/`phrase` khi bật search. Có `q`/`sender`: danh sách, export, overview và timeline dùng cùng query ES; chi tiết và danh sách không từ khóa đọc Mongo. `GET /analytics/status` yêu cầu admin, trả trạng thái và URL dashboard. `GET /analytics/authorize` dùng cho Nginx auth_request. Phân trang ES giới hạn `page*page_size <= 10000`; tổng nhất quán sau đồng bộ. Chi tiết: [SEARCH_KIBANA.md](SEARCH_KIBANA.md).
+
 Base URL local: http://127.0.0.1:8080. Prefix /api/v1; health không dùng prefix. OpenAPI tại /api/openapi.json và trang tham chiếu /api/docs.
 
 ## Xác thực
